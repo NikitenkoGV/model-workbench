@@ -1,0 +1,14 @@
+{
+  "name": "model-workbench",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Автономная студия моделирования для системного аналитика",
+  "scripts": {
+    "build": "node build.cjs && node studio/build.cjs",
+    "test": "node --test model.test.cjs"
+  },
+  "dependencies": {
+    "bpmn-js": "18.33.1",
+    "mxgraph": "4.2.2"
+  }
+}
