@@ -3,7 +3,7 @@ function node(id,type,name,x,y,detail='',links=[]) {
   return {id,type,name,x,y,detail,links};
 }
 function example() {
-  return {version:2,requirements:[{id:"rule-order",text:"Заказ содержит хотя бы одну позицию.",steps:["order"]}],nodes:[
+  return {version:2,name:'Оформление заказа',requirements:[{id:"rule-order",text:"Заказ содержит хотя бы одну позицию.",steps:["order"]}],nodes:[
     node('start','event','Старт',60,110),
     node('cart','gateway','Есть товары?',220,110),
     node('order','task','Создать заказ',445,110,'',['orders','items']),
@@ -17,6 +17,7 @@ function example() {
 }
 function validate(p) {
   if (![1,2].includes(p?.version) || !Array.isArray(p.nodes) || !Array.isArray(p.edges)) throw Error('Формат проекта');
+  if (p.name !== undefined && typeof p.name !== 'string') throw Error('Название проекта');
   const ids=new Map();
   for(const n of p.nodes) {
     if(!n || typeof n.id!=='string' || ids.has(n.id) || !Object.hasOwn(types,n.type) ||

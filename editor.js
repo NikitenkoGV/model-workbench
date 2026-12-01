@@ -6,14 +6,66 @@ let overview=null, ruleId=null, onlyUnlinked=false;
 const findNode=id=>project.nodes.find(n=>n.id===id);
 const visible=n=>(n.type==='entity')===dataView;
 const status=message=>{$('status').textContent=message};
+let startupMessage='Выберите элемент, чтобы открыть его свойства.';
+let scale=1;
 try {
   const saved=localStorage.getItem(key);
   if(saved) project=validate(JSON.parse(saved));
-} catch {status('Не удалось прочитать локальный проект. Открыт пример.')}
-function save() {
-  try {localStorage.setItem(key,JSON.stringify(project));status('Сохранено в этом браузере');}
+} catch {startupMessage='Не удалось прочитать сохранённый проект. Открыт пример.'}
+const past=[], future=[];
+let snapshot=JSON.stringify(project);
+let editingField=null;
+function historyButtons() {
+  $('undo').disabled=!past.length;
+  $('redo').disabled=!future.length;
+}
+function persist() {
+  try {localStorage.setItem(key,snapshot);status('Сохранено в этом браузере');}
   catch {status('Локальное сохранение недоступно. Используйте экспорт JSON.');}
 }
+function save(field=null) {
+  const next=JSON.stringify(project);
+  if(next===snapshot)return;
+  if(!field || editingField!==field) {
+    past.push(snapshot);
+    if(past.length>80)past.shift();
+  }
+  editingField=field;
+  snapshot=next;future.length=0;
+  historyButtons();persist();
+}
+document.addEventListener('focusout',()=>{editingField=null});
+function restore(from,to) {
+  if(!from.length)return;
+  to.push(snapshot);
+  snapshot=from.pop();
+  project=JSON.parse(snapshot);
+  editingField=null;source=null;
+  render();persist();historyButtons();
+}
+$('undo').onclick=()=>restore(past,future);
+$('redo').onclick=()=>restore(future,past);
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape' && source){source=null;render();status('Соединение отменено');return}
+  if(!(e.ctrlKey||e.metaKey) || e.altKey || e.target.matches('input,textarea,select'))return;
+  if(e.code==='KeyZ'){e.preventDefault();(e.shiftKey?$('redo'):$('undo')).click()}
+  else if(e.code==='KeyY'){e.preventDefault();$('redo').click()}
+});
+function zoom(value) {
+  scale=Math.min(2,Math.max(0.1,value));
+  board.style.zoom=String(scale);
+  $('actual').textContent=Math.round(scale*100)+'%';
+  $('larger').disabled=scale>=2;$('smaller').disabled=scale<=0.1;
+}
+$('smaller').onclick=()=>zoom(scale/1.25);
+$('larger').onclick=()=>zoom(scale*1.25);
+$('actual').onclick=()=>zoom(1);
+$('fit').onclick=()=>{
+  const viewport=board.parentElement;
+  zoom(Math.min(1,viewport.clientWidth/board.offsetWidth,viewport.clientHeight/board.offsetHeight));
+  viewport.scrollTo(0,0);
+};
+$('projectName').oninput=e=>{project.name=e.target.value;save(e.target)};
 function element(tag,text='') {
   const item=document.createElement(tag);item.textContent=text;return item;
 }
@@ -26,7 +78,7 @@ function go(id) {
 }
 function field(title,value,multiline,onEdit) {
   const label=element('label',title), input=element(multiline?'textarea':'input');
-  input.value=value;input.oninput=()=>{onEdit(input.value);save();draw()};
+  input.value=value;input.oninput=()=>{onEdit(input.value);save(input);draw()};
   label.append(input);panel.append(label);
 }
 function inspector() {
@@ -50,7 +102,7 @@ function inspector() {
       box.onchange=()=>{n.links=n.links.filter(id=>id!==other.id);if(box.checked)n.links.push(other.id);save();inspector()};
       label.append(box,other.name);row.append(label);
     } else row.append(other.name);
-    if(dataView||n.links.includes(other.id)) row.append(button('Перейти ↗',()=>go(other.id)));
+    if(dataView||n.links.includes(other.id)) row.append(button('Перейти →',()=>go(other.id)));
     panel.append(row);
   }
   for(const edge of project.edges.filter(e=>e.from===n.id)) {
@@ -82,7 +134,12 @@ function wires() {
     const bx=b.offsetLeft+b.offsetWidth/2, by=b.offsetTop+b.offsetHeight/2;
     const dx=bx-ax,dy=by-ay;
     if(!dx&&!dy)continue;
-    const inset=el=>Math.min(el.offsetWidth/2/Math.abs(dx),el.offsetHeight/2/Math.abs(dy));
+    const inset=el=>{
+      const x=Math.abs(dx)*2/el.offsetWidth, y=Math.abs(dy)*2/el.offsetHeight;
+      if(el.classList.contains('gateway'))return 1/(x+y);
+      if(el.classList.contains('event'))return 1/Math.hypot(x,y);
+      return 1/Math.max(x,y);
+    };
     const i=inset(a),j=inset(b);
     layer.append(svg('line',{x1:ax+dx*i,y1:ay+dy*i,x2:bx-dx*j,y2:by-dy*j,stroke:'#627c86','stroke-width':2,'marker-end':'url(#arrow)'}));
     const t=svg('text',{x:(ax+bx)/2+5,y:(ay+by)/2-8,fill:'#425963','font-size':13});t.textContent=e.label;layer.append(t);
@@ -90,17 +147,19 @@ function wires() {
 }
 function select(n) {
   if(source && source!==n.id) {
-    if(!project.edges.some(e=>e.from===source && e.to===n.id))project.edges.push({from:source,to:n.id,label:''});
-    source=null;save();
+    const duplicate=project.edges.some(e=>e.from===source && e.to===n.id);
+    if(!duplicate){project.edges.push({from:source,to:n.id,label:''});save()}
+    status(duplicate?'Такая связь уже существует':'Связь добавлена');
+    source=null;
   }
   selected=n.id;render();
 }
 function draw() {
   for(const el of views.values())el.remove();
   views.clear();
-  let width=680,height=450;
+  let width=290,height=160;
   for(const n of project.nodes.filter(visible)){
-    const el=element('button',n.name);el.className='node '+n.type+(n.id===selected?' selected':'');
+    const el=element('button',n.name || types[n.type]);el.className='node '+n.type+(n.id===selected?' selected':'');
     if(n.type==='entity')el.append(element('small',n.detail));
     el.style.left=n.x+'px';el.style.top=n.y+'px';board.append(el);views.set(n.id,el);
     width=Math.max(width,n.x+el.offsetWidth+48);height=Math.max(height,n.y+el.offsetHeight+48);
@@ -109,7 +168,7 @@ function draw() {
       if(down.button!==0||source)return;
       const x=n.x,y=n.y;let moved=false;el.setPointerCapture(down.pointerId);
       el.onpointermove=move=>{
-        const dx=move.clientX-down.clientX,dy=move.clientY-down.clientY;
+        const dx=(move.clientX-down.clientX)/scale,dy=(move.clientY-down.clientY)/scale;
         if(!moved && Math.abs(dx)+Math.abs(dy)<4)return;
         moved=true;n.x=Math.max(0,x+dx);n.y=Math.max(0,y+dy);
         el.style.left=n.x+'px';el.style.top=n.y+'px';wires();
@@ -118,10 +177,14 @@ function draw() {
       el.onpointerup=()=>{el.onpointermove=null;if(moved){selected=n.id;save();render()}};
     };
   }
+  $('empty').hidden=views.size>0;
   board.style.width=width+'px';board.style.height=height+'px';
   $('lines').setAttribute('width',width);$('lines').setAttribute('height',height);wires();
 }
 function render() {
+  $('projectName').value=project.name ?? 'Без названия';
+  $('zoomTools').hidden=Boolean(overview);
+  $('connect').setAttribute('aria-pressed',String(Boolean(source)));
   if(!project.nodes.some(n=>visible(n)&&n.id===selected))selected=project.nodes.find(visible)?.id??null;
   $('process').classList.toggle('active',!overview && !dataView);
   $('data').classList.toggle('active',!overview && dataView);
@@ -235,7 +298,7 @@ function showRequirements() {
   ruleId=current.id;
   const label=element('label','Формулировка'), input=element('textarea');
   input.value=current.text;
-  input.oninput=()=>{current.text=input.value;selectedButton.textContent=input.value || 'Без текста';save()};
+  input.oninput=()=>{current.text=input.value;selectedButton.textContent=input.value || 'Без текста';save(input)};
   label.append(input);panel.append(label,element('h3','Шаги процесса'));
   const affected=new Set();
   for(const step of project.nodes.filter(n=>n.type!=='entity')) {
@@ -248,7 +311,7 @@ function showRequirements() {
     };
     label.append(box,step.name);row.append(label);
     if(box.checked){
-      row.append(button('Перейти ↗',()=>go(step.id)));
+      row.append(button('Перейти →',()=>go(step.id)));
       step.links.forEach(id=>affected.add(id));
     }
     panel.append(row);
@@ -262,30 +325,35 @@ function showRequirements() {
   }));
 }
 $('rules').onclick=()=>openRule(ruleId);
-function switchView(data){overview=null;dataView=data;selected=source=null;render()}
+function switchView(data){onlyUnlinked=false;overview=null;dataView=data;selected=source=null;render()}
 $('process').onclick=()=>switchView(false);$('data').onclick=()=>switchView(true);
 $('connect').onclick=()=>{source=source?null:selected;render();status(source?'Выберите конечный элемент':'Создание связи отменено')};
 $('add').onclick=()=>{
   if(overview==='rules'){addRule([]);return}
-  const type=$('kind').value, count=views.size, id=crypto.randomUUID();
-  project.nodes.push(node(id,type,types[type],50+(count%3)*190,60+Math.floor(count/3)*130));
+  const type=$('kind').value, id=crypto.randomUUID();
+  let slot=0,x,y;
+  do {
+    x=40+(slot%3)*200;y=44+Math.floor(slot/3)*150;
+    slot++;
+  } while([...views.values()].some(el=>x<el.offsetLeft+el.offsetWidth+12 && x+168>el.offsetLeft &&
+                                     y<el.offsetTop+el.offsetHeight+12 && y+110>el.offsetTop));
+  project.nodes.push(node(id,type,types[type],x,y));
   save();go(id);
 };
 $('fresh').onclick=()=>{if(confirm('Начать пустой проект? Для сохранения текущего отдельно используйте экспорт.')){
-  ruleId=null;project={version:2,requirements:[],nodes:[],edges:[]};switchView(false);save();
+  ruleId=null;project={version:2,name:'Новый проект',requirements:[],nodes:[],edges:[]};zoom(1);switchView(false);save();
 }};
 $('download').onclick=()=>{
   const url=URL.createObjectURL(new Blob([JSON.stringify(project,null,2)],{type:'application/json'}));
-  const a=element('a');a.href=url;a.download='model-workbench.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  const a=element('a');a.href=url;a.download=(project.name?.trim() || 'model-workbench')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
 $('open').onclick=()=>$('file').click();
 $('file').onchange=async e=>{
   const file=e.target.files[0];if(!file)return;
   try {
     const loaded=validate(JSON.parse(await file.text()));
-    if(confirm('Заменить текущий проект содержимым файла?')){project=loaded;ruleId=null;switchView(false);save()}
+    if(confirm('Заменить текущий проект содержимым файла?')){project=loaded;ruleId=null;zoom(1);switchView(false);save()}
   } catch {status('Файл не является корректным проектом поддерживаемой версии.')}
   e.target.value='';
 };
-render();
-status('Выберите элемент, чтобы открыть его свойства.');
+render();historyButtons();zoom(1);status(startupMessage);
