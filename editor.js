@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 const board=$('board'), panel=$('panel'), key='model-workbench-v1';
 let project=example(), dataView=false, selected='order', source=null;
-let rulesOpen=false, ruleId=null;
+let overview=null, ruleId=null, onlyUnlinked=false;
 const findNode=id=>project.nodes.find(n=>n.id===id);
 const visible=n=>(n.type==='entity')===dataView;
 const status=message=>{$('status').textContent=message};
@@ -21,7 +21,7 @@ function button(title,action) {
   const b=element('button',title);b.onclick=action;return b;
 }
 function go(id) {
-  rulesOpen=false;const n=findNode(id);dataView=n.type==='entity';selected=id;source=null;render();
+  overview=null;const n=findNode(id);dataView=n.type==='entity';selected=id;source=null;render();
   views.get(id)?.scrollIntoView({block:'nearest',inline:'nearest'});
 }
 function field(title,value,multiline,onEdit) {
@@ -123,22 +123,70 @@ function draw() {
 }
 function render() {
   if(!project.nodes.some(n=>visible(n)&&n.id===selected))selected=project.nodes.find(visible)?.id??null;
-  $('process').classList.toggle('active',!rulesOpen && !dataView);
-  $('data').classList.toggle('active',!rulesOpen && dataView);
-  $('rules').classList.toggle('active',rulesOpen);
-  board.hidden=rulesOpen;
-  $('register').hidden=!rulesOpen;
-  $('kind').hidden=$('connect').hidden=rulesOpen;
-  $('add').textContent=rulesOpen?'+ Требование':'+ Добавить';
-  if(rulesOpen){showRequirements();return}
+  $('process').classList.toggle('active',!overview && !dataView);
+  $('data').classList.toggle('active',!overview && dataView);
+  $('rules').classList.toggle('active',overview==='rules');
+  $('trace').classList.toggle('active',overview==='trace');
+  document.querySelector('main').classList.toggle('tracing',overview==='trace');
+  $('add').hidden=overview==='trace';
+  board.hidden=Boolean(overview);
+  $('register').hidden=!overview;
+  $('kind').hidden=$('connect').hidden=Boolean(overview);
+  $('add').textContent=overview==='rules'?'+ Требование':'+ Добавить';
+  if(overview==='trace'){showTrace();return}
+  if(overview==='rules'){showRequirements();return}
   const old=$('kind').value;$('kind').replaceChildren();
   for(const [value,name] of Object.entries(types).filter(([v])=>(v==='entity')===dataView))$('kind').add(new Option(name,value));
   if([...$('kind').options].some(o=>o.value===old))$('kind').value=old;
   $('connect').disabled=!selected;$('connect').textContent=source?'Отмена связи':'Соединить';
   draw();inspector();
 }
+function showTrace() {
+  const section=$('register');
+  const filter=document.createElement('label');
+  const checkbox=document.createElement('input');
+  checkbox.type='checkbox';
+  checkbox.checked=onlyUnlinked;
+  checkbox.onchange=()=>{onlyUnlinked=checkbox.checked;showTrace()};
+  filter.append(checkbox,' Только требования без шага');
+  const rules=project.requirements.filter(rule=>!onlyUnlinked || !rule.steps.length);
+  section.replaceChildren(element('h2','Матрица трассировки'),filter);
+  if(!rules.length){
+    section.append(element('p',project.requirements.length?'Все требования связаны с шагами.':'В проекте пока нет требований.'));
+    return;
+  }
+  const table=element('table');
+  const header=table.createTHead().insertRow();
+  for(const name of ['Требование','Шаг процесса','Затронутые сущности']){
+    const th=element('th',name);th.scope='col';header.append(th);
+  }
+  for(const rule of rules){
+    const group=table.createTBody();
+    const first=group.insertRow();
+    const cell=first.insertCell();
+    cell.rowSpan=Math.max(1,rule.steps.length);
+    cell.append(button(rule.text || 'Без текста',()=>openRule(rule.id)));
+    if(!rule.steps.length){
+      first.insertCell().textContent='Шаг не привязан';
+      first.insertCell().textContent='—';
+      continue;
+    }
+    rule.steps.forEach((id,index)=>{
+      const row=index===0?first:group.insertRow();
+      const step=findNode(id);
+      row.insertCell().append(button(step.name,()=>go(id)));
+      const entities=row.insertCell();
+      for(const entityId of step.links){
+        entities.append(button(findNode(entityId).name,()=>go(entityId)));
+      }
+      if(!step.links.length)entities.textContent='Нет связанных сущностей';
+    });
+  }
+  section.append(table);
+}
+$('trace').onclick=()=>{overview='trace';source=null;render()};
 function openRule(id) {
-  rulesOpen=true;ruleId=id;source=null;render();
+  overview="rules";ruleId=id;source=null;render();
 }
 function addRule(steps) {
   const rule={id:crypto.randomUUID(),text:'Новое требование',steps};
@@ -187,11 +235,11 @@ function showRequirements() {
   }));
 }
 $('rules').onclick=()=>openRule(ruleId);
-function switchView(data){rulesOpen=false;dataView=data;selected=source=null;render()}
+function switchView(data){overview=null;dataView=data;selected=source=null;render()}
 $('process').onclick=()=>switchView(false);$('data').onclick=()=>switchView(true);
 $('connect').onclick=()=>{source=source?null:selected;render();status(source?'Выберите конечный элемент':'Создание связи отменено')};
 $('add').onclick=()=>{
-  if(rulesOpen){addRule([]);return}
+  if(overview==='rules'){addRule([]);return}
   const type=$('kind').value, count=views.size, id=crypto.randomUUID();
   project.nodes.push(node(id,type,types[type],50+(count%3)*190,60+Math.floor(count/3)*130));
   save();go(id);
