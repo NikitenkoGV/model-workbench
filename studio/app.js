@@ -4,6 +4,33 @@ const dbKey='model-workbench-studio-1';
 const modeName=k=>k==='bpmn'?'BPMN 2.0':catalog[k].name;
 const status=message=>{$('status').textContent=message};
 let documents=[],current,modeler,diagram,connectMode=false,pending,session=0,queue=Promise.resolve();
+let pathIds=[];
+function pageNode(root,path){
+  let data=root,node;
+  for(const id of path){node=data.nodes.find(n=>n.id===id);data=node.child}
+  return node;
+}
+function openChild(cell){
+  enqueue(async()=>{
+    await flush();
+    const parent=pageNode(current.data,pathIds);
+    const n=(parent?parent.child:current.data).nodes.find(n=>n.id===cell.id);
+    if(!n.child){
+      const links=diagram.graph.getConnections(cell);
+      const counters={input:0,output:0,control:0,mechanism:0};
+      const inherited=links.map((edge,index)=>{
+        const role=edge.target===cell?edge.notationType:'output';
+        const i=counters[role]++;
+        const points={input:[20,90+i*70],output:[720,90+i*70],control:[180+i*160,25],mechanism:[180+i*160,410]};
+        const [x,y]=points[role];
+        return {id:'port'+index,type:'interface',label:edge.value || (edge.source===cell?edge.target:edge.source).value,x,y,w:120,h:30};
+      });
+      n.child={nodes:inherited,edges:[]};cell.child=n.child;
+    }
+    await mount(current,[...pathIds,n.id]);
+  });
+}
+$('up').onclick=()=>enqueue(()=>mount(current,pathIds.slice(0,-1)));
 const freshId=()=>crypto.randomUUID();
 function doc(kind,name,data){return {id:freshId(),kind,name,data}}
 function enqueue(action) {
@@ -20,9 +47,11 @@ async function flush() {
   if(!target)return;
   if(diagram)diagram.graph.stopEditing(false);
   const data=modeler?(await modeler.saveXML({format:true})).xml:diagram?.snapshot();
-  if(version===session && data!=null){target.data=data;persist()}
+  if(version===session && data!=null){if(pathIds.length)pageNode(target.data,pathIds).child=data;else target.data=data;
+    persist()}
 }
 function changed(){
+  showIssues();
   clearTimeout(pending);
   pending=setTimeout(()=>enqueue(flush),0);
 }
@@ -32,6 +61,7 @@ function options(){
   $('documents').value=current.id;
 }
 function selection(cell) {
+  semanticInspector(current?.kind,cell);
   const b=modeler?cell?.businessObject:null;
   const conditional=b?.$type==='bpmn:SequenceFlow' && b.sourceRef &&
     ['bpmn:Task','bpmn:Activity','bpmn:ExclusiveGateway','bpmn:InclusiveGateway','bpmn:ComplexGateway'].some(type=>b.sourceRef.$instanceOf(type));
@@ -53,6 +83,13 @@ function checkGraph(kind,data) {
     if(!spec.palette.includes(n.type)||typeof n.label!=='string'||![n.x,n.y,n.w,n.h].every(Number.isFinite)||n.w<=0||n.h<=0 ||
        (n.color!=null && !/^(#[a-f0-9]{6}|none)$/i.test(n.color)))throw Error('Некорректная фигура');
   }
+  for(const c of [...data.nodes,...data.edges]){
+    if(c.meta!=null && (typeof c.meta!=='object' || Object.entries(c.meta).some(([k,v])=>!Object.hasOwn(fields,k)||typeof v!=='string'||!Object.hasOwn(fields[k][1],v))))throw Error('Некорректное обозначение');
+  }
+  for(const n of data.nodes){
+    if(n.code!=null && !/^A[0-9]+$/.test(n.code))throw Error('Некорректный номер блока');
+    if(n.child!=null){if(kind!=='idef0'||n.type!=='function')throw Error('Некорректная декомпозиция');checkGraph(kind,n.child)}
+  }
   const vertices=new Set(data.nodes.map(n=>n.id));
   for(const e of data.edges){
     checkId(e.id);
@@ -65,7 +102,7 @@ function translate(text,replacements={}) {
   const labels={'Create StartEvent':'Начальное событие','Create IntermediateThrowEvent':'Промежуточное событие','Create EndEvent':'Конечное событие','Create Task':'Задача','Create ExclusiveGateway':'Исключающий шлюз','Create Pool/Participant':'Пул / участник','Create DataObjectReference':'Объект данных','Create DataStoreReference':'Хранилище данных','Change element':'Изменить тип','Remove':'Удалить','Append Task':'Добавить задачу','Add lane above':'Добавить дорожку выше','Add lane below':'Добавить дорожку ниже'};
   return (labels[text]||text).replace(/\{([^}]+)\}/g,(m,k)=>replacements[k]??m);
 }
-async function mount(target){
+async function mount(target,nextPath=[]){
   if(current)await flush();
   // Parse imported BPMN before tearing down the current diagram.
   let next;
@@ -77,10 +114,14 @@ async function mount(target){
     }catch(error){next.destroy();throw error}
   }else if(target.data)checkGraph(target.kind,target.data);
   ++session;clearTimeout(pending);modeler?.destroy();diagram?.graph.destroy();
-  modeler=null;diagram=null;current=target;connectMode=false;
+  modeler=null;diagram=null;current=target;pathIds=nextPath;connectMode=false;
   if(!documents.some(d=>d.id===target.id))documents.push(target);
   $('canvas').replaceChildren();$('connect').classList.remove('active');
   $('title').value=target.name;$('notation').value=target.kind;$('kind').textContent=modeName(target.kind);
+  const page=nextPath.length?pageNode(target.data,nextPath):null;
+  if(target.kind==='idef0')$('kind').textContent+=' · '+(page?.code||'A-0');
+  $('up').hidden=!page;
+  $('issues').hidden=!['idef0','chen','dfd','usecase','flowchart','activity','epc'].includes(target.kind);$('issues').open=false;$('issueList').replaceChildren();
   $('palette').hidden=!!next;$('bpmnHelp').hidden=!next;selection(null);options();
   if(next){
     modeler=next;modeler.attachTo($('canvas'));
@@ -93,11 +134,24 @@ async function mount(target){
     $('shapes').replaceChildren(...spec.palette.map(type=>{
       const b=document.createElement('button');b.textContent=shapes[type].label;b.onclick=()=>diagram.add(type);return b;
     }));
-    diagram=createGraph($('canvas'),target.kind,target.data,changed,selection,()=>$('edgeType').value,()=>connectMode?'connect':'select');
+    diagram=createGraph($('canvas'),target.kind,page?page.child:target.data,changed,selection,()=>$('edgeType').value,()=>connectMode?'connect':'select',page?.code);
     diagram.fit();
   }
   await flush();
 }
+function showIssues(){
+  if(!diagram || !$('issues').open)return;
+  const g=diagram.graph,p=g.getDefaultParent(),list=$('issueList');
+  const issues=modelIssues(current.kind,g.getChildVertices(p),g.getChildEdges(p));
+  list.replaceChildren();
+  if(!issues.length)list.textContent='Замечаний по встроенным правилам нет.';
+  for(const [cell,text] of issues){
+    const b=document.createElement('button');b.textContent=(cell.value||'Связь')+' · '+text;
+    b.onclick=()=>{g.setSelectionCell(cell);g.scrollCellToVisible(cell)};
+    list.append(b);
+  }
+}
+$('issues').ontoggle=showIssues;
 function download(name,contents,type) {
   const url=URL.createObjectURL(new Blob([contents],{type})),a=document.createElement('a');
   a.href=url;a.download=name.replace(/[<>:"/\\|?*\x00-\x1f]/g,'-');a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
@@ -146,7 +200,7 @@ $('paint').onclick=()=>{
 };
 $('delete').onclick=()=>modeler?modeler.get('modeling').removeElements(modeler.get('selection').get()):diagram.graph.removeCells();
 $('connect').onclick=()=>{connectMode=!connectMode;diagram.clearSource();$('connect').classList.toggle('active',connectMode);status(connectMode?'Щёлкните по началу связи, затем по концу.':'Выбор элементов')};
-for(const action of ['undo','redo'])$(action).onclick=()=>{(modeler?modeler.get('commandStack'):diagram.history)[action]()};
+for(const action of ['undo','redo'])$(action).onclick=()=>{(modeler?modeler.get('commandStack'):diagram.history)[action]();if(diagram)selection(diagram.graph.getSelectionCell())};
 $('fit').onclick=()=>modeler?modeler.get('canvas').zoom('fit-viewport','auto'):diagram.fit();
 for(const [id,factor] of [['more',1.2],['less',1/1.2]])$(id).onclick=()=>{
   if(modeler){const c=modeler.get('canvas');c.zoom(Math.min(4,Math.max(.15,c.zoom()*factor)),'auto')}
