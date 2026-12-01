@@ -147,3 +147,4 @@ $('file').onchange=async e=>{
   e.target.value='';
 };
 render();
+status('Выберите элемент, чтобы открыть его свойства.');
