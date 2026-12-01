@@ -8,7 +8,7 @@ main.tracing{grid-template-columns:1fr}main.tracing aside{display:none}
 #register th{background:#e5efeb}#register td button{width:auto;padding:5px 8px;margin:2px;display:inline-block}
 </style>
 <header><strong>Model Workbench</strong><button id="fresh">Новый проект</button><button id="open">Импорт JSON</button><button id="download">Экспорт JSON</button><input hidden type="file" id="file" accept=".json"></header>
-<nav><button id="process">Процесс</button><button id="data">Данные</button><button id="rules">Требования</button><button id="trace">Трассировка</button><select id="kind" aria-label="Тип элемента"></select><button id="add">+ Добавить</button><button id="connect">Соединить</button></nav>
+<nav><button id="process">Процесс</button><button id="data">Данные</button><button id="rules">Требования</button><button id="trace">Трассировка</button><button id="check">Проверка процесса</button><select id="kind" aria-label="Тип элемента"></select><button id="add">+ Добавить</button><button id="connect">Соединить</button></nav>
 <main><div class="view"><section hidden id="register"></section><div id="board"><svg id="lines"><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10Z" fill="#627c86"/></marker></defs><g></g></svg></div></div><aside id="panel"></aside></main><footer id="status" role="status">Для запуска скачайте HTML-файл и откройте его в браузере с включённым JavaScript.</footer>
 <script data-source="model.js">
 const types = {event:'Событие', task:'Задача', gateway:'Развилка', entity:'Сущность'};
@@ -59,6 +59,30 @@ function validate(p) {
     ruleIds.add(rule.id);
   }
   return p;
+}
+
+function processReachability(project) {
+  const steps = project.nodes.filter(node => node.type !== 'entity');
+  const outgoing = new Map(steps.map(step => [step.id, []]));
+  const incoming = new Set();
+  for (const edge of project.edges) {
+    if (outgoing.has(edge.from) && outgoing.has(edge.to)) {
+      outgoing.get(edge.from).push(edge.to);
+      incoming.add(edge.to);
+    }
+  }
+  const starts = steps.filter(step => step.type === 'event' && !incoming.has(step.id));
+  const pending = starts.map(step => step.id);
+  const reached = new Set(pending);
+  while (pending.length) {
+    for (const next of outgoing.get(pending.pop())) {
+      if (!reached.has(next)) {
+        reached.add(next);
+        pending.push(next);
+      }
+    }
+  }
+  return {starts, total:steps.length, unreachable:steps.filter(step => !reached.has(step.id))};
 }
 </script><script data-source="editor.js">
 'use strict';
@@ -190,12 +214,15 @@ function render() {
   $('data').classList.toggle('active',!overview && dataView);
   $('rules').classList.toggle('active',overview==='rules');
   $('trace').classList.toggle('active',overview==='trace');
-  document.querySelector('main').classList.toggle('tracing',overview==='trace');
-  $('add').hidden=overview==='trace';
+  $('check').classList.toggle('active',overview==='check');
+  const reportOpen = overview==='trace' || overview==='check';
+  document.querySelector('main').classList.toggle('tracing',reportOpen);
+  $('add').hidden=reportOpen;
   board.hidden=Boolean(overview);
   $('register').hidden=!overview;
   $('kind').hidden=$('connect').hidden=Boolean(overview);
   $('add').textContent=overview==='rules'?'+ Требование':'+ Добавить';
+  if(overview==='check'){showProcessCheck();return}
   if(overview==='trace'){showTrace();return}
   if(overview==='rules'){showRequirements();return}
   const old=$('kind').value;$('kind').replaceChildren();
@@ -204,6 +231,30 @@ function render() {
   $('connect').disabled=!selected;$('connect').textContent=source?'Отмена связи':'Соединить';
   draw();inspector();
 }
+function showProcessCheck() {
+  const section = $('register');
+  const {starts, total, unreachable} = processReachability(project);
+  section.replaceChildren(element('h2','Проверка связности процесса'));
+  if (!total) {
+    section.append(element('p','Процесс пуст. Добавьте стартовое событие на вкладке «Процесс».'));
+    return;
+  }
+  if (!starts.length) {
+    section.append(element('p','Не найдено стартовое событие. Добавьте событие без входящих стрелок и соедините его с первым шагом.'));
+    return;
+  }
+  section.append(element('p','Стартовые события без входящих стрелок: ' + starts.map(node=>node.name).join(', ')));
+  section.append(element('p','Достижимо элементов: ' + (total-unreachable.length) + ' из ' + total));
+  if (!unreachable.length) {
+    section.append(element('p','К каждому элементу процесса ведёт путь от старта.'));
+    return;
+  }
+  section.append(element('h3','Недостижимые элементы'));
+  for (const node of unreachable) {
+    section.append(button(node.name || types[node.type],()=>go(node.id)));
+  }
+}
+$('check').onclick=()=>{overview='check';source=null;render()};
 function showTrace() {
   const section=$('register');
   const filter=document.createElement('label');

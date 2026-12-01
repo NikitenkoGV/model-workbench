@@ -127,12 +127,15 @@ function render() {
   $('data').classList.toggle('active',!overview && dataView);
   $('rules').classList.toggle('active',overview==='rules');
   $('trace').classList.toggle('active',overview==='trace');
-  document.querySelector('main').classList.toggle('tracing',overview==='trace');
-  $('add').hidden=overview==='trace';
+  $('check').classList.toggle('active',overview==='check');
+  const reportOpen = overview==='trace' || overview==='check';
+  document.querySelector('main').classList.toggle('tracing',reportOpen);
+  $('add').hidden=reportOpen;
   board.hidden=Boolean(overview);
   $('register').hidden=!overview;
   $('kind').hidden=$('connect').hidden=Boolean(overview);
   $('add').textContent=overview==='rules'?'+ Требование':'+ Добавить';
+  if(overview==='check'){showProcessCheck();return}
   if(overview==='trace'){showTrace();return}
   if(overview==='rules'){showRequirements();return}
   const old=$('kind').value;$('kind').replaceChildren();
@@ -141,6 +144,30 @@ function render() {
   $('connect').disabled=!selected;$('connect').textContent=source?'Отмена связи':'Соединить';
   draw();inspector();
 }
+function showProcessCheck() {
+  const section = $('register');
+  const {starts, total, unreachable} = processReachability(project);
+  section.replaceChildren(element('h2','Проверка связности процесса'));
+  if (!total) {
+    section.append(element('p','Процесс пуст. Добавьте стартовое событие на вкладке «Процесс».'));
+    return;
+  }
+  if (!starts.length) {
+    section.append(element('p','Не найдено стартовое событие. Добавьте событие без входящих стрелок и соедините его с первым шагом.'));
+    return;
+  }
+  section.append(element('p','Стартовые события без входящих стрелок: ' + starts.map(node=>node.name).join(', ')));
+  section.append(element('p','Достижимо элементов: ' + (total-unreachable.length) + ' из ' + total));
+  if (!unreachable.length) {
+    section.append(element('p','К каждому элементу процесса ведёт путь от старта.'));
+    return;
+  }
+  section.append(element('h3','Недостижимые элементы'));
+  for (const node of unreachable) {
+    section.append(button(node.name || types[node.type],()=>go(node.id)));
+  }
+}
+$('check').onclick=()=>{overview='check';source=null;render()};
 function showTrace() {
   const section=$('register');
   const filter=document.createElement('label');
