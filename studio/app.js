@@ -1,0 +1,182 @@
+'use strict';
+const $=id=>document.getElementById(id);
+const dbKey='model-workbench-studio-1';
+const modeName=k=>k==='bpmn'?'BPMN 2.0':catalog[k].name;
+const status=message=>{$('status').textContent=message};
+let documents=[],current,modeler,diagram,connectMode=false,pending,session=0,queue=Promise.resolve();
+const freshId=()=>crypto.randomUUID();
+function doc(kind,name,data){return {id:freshId(),kind,name,data}}
+function enqueue(action) {
+  queue=queue.then(action).catch(error=>status('Ошибка: '+error.message));
+  return queue;
+}
+function persist() {
+  try{localStorage.setItem(dbKey,JSON.stringify({documents,active:current.id}));status('Сохранено в этом браузере')}
+  catch{status('Память браузера недоступна. Сохраните диаграмму в файл.')}
+}
+async function flush() {
+  clearTimeout(pending);
+  const target=current,version=session;
+  if(!target)return;
+  if(diagram)diagram.graph.stopEditing(false);
+  const data=modeler?(await modeler.saveXML({format:true})).xml:diagram?.snapshot();
+  if(version===session && data!=null){target.data=data;persist()}
+}
+function changed(){
+  clearTimeout(pending);
+  pending=setTimeout(()=>enqueue(flush),0);
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden && current)enqueue(flush)});
+function options(){
+  $('documents').replaceChildren(...documents.map(d=>new Option(d.name,d.id)));
+  $('documents').value=current.id;
+}
+function selection(cell) {
+  const b=modeler?cell?.businessObject:null;
+  const conditional=b?.$type==='bpmn:SequenceFlow' && b.sourceRef &&
+    ['bpmn:Task','bpmn:Activity','bpmn:ExclusiveGateway','bpmn:InclusiveGateway','bpmn:ComplexGateway'].some(type=>b.sourceRef.$instanceOf(type));
+  $('conditionField').hidden=!conditional;
+  $('condition').value=conditional?(b.conditionExpression?.body || ''):'';
+  $('fields').hidden=cell?.notationType!=='table';
+  $('label').disabled=!cell;
+  $('label').value=(b?b.name:cell?.value)||'';
+  $('paint').disabled=!cell || (!b && !cell.vertex);
+  $('delete').disabled=!cell;
+}
+function checkGraph(kind,data) {
+  const spec=catalog[kind];
+  if(!spec||!data||!Array.isArray(data.nodes)||!Array.isArray(data.edges))throw Error('Некорректная диаграмма');
+  const ids=new Set(['0','1']);
+  const checkId=id=>{if(typeof id!=='string'||ids.has(id)||['__proto__','constructor','prototype'].includes(id))throw Error('Некорректный ID');ids.add(id)};
+  for(const n of data.nodes){
+    checkId(n.id);
+    if(!spec.palette.includes(n.type)||typeof n.label!=='string'||![n.x,n.y,n.w,n.h].every(Number.isFinite)||n.w<=0||n.h<=0 ||
+       (n.color!=null && !/^(#[a-f0-9]{6}|none)$/i.test(n.color)))throw Error('Некорректная фигура');
+  }
+  const vertices=new Set(data.nodes.map(n=>n.id));
+  for(const e of data.edges){
+    checkId(e.id);
+    if(!spec.edges.includes(e.type)||!vertices.has(e.from)||!vertices.has(e.to)||typeof e.label!=='string'||
+       (e.level!=null && !Number.isFinite(e.level))||
+       (e.points!=null && (!Array.isArray(e.points)||!e.points.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)))))throw Error('Некорректная связь');
+  }
+}
+function translate(text,replacements={}) {
+  const labels={'Create StartEvent':'Начальное событие','Create IntermediateThrowEvent':'Промежуточное событие','Create EndEvent':'Конечное событие','Create Task':'Задача','Create ExclusiveGateway':'Исключающий шлюз','Create Pool/Participant':'Пул / участник','Create DataObjectReference':'Объект данных','Create DataStoreReference':'Хранилище данных','Change element':'Изменить тип','Remove':'Удалить','Append Task':'Добавить задачу','Add lane above':'Добавить дорожку выше','Add lane below':'Добавить дорожку ниже'};
+  return (labels[text]||text).replace(/\{([^}]+)\}/g,(m,k)=>replacements[k]??m);
+}
+async function mount(target){
+  if(current)await flush();
+  // Parse imported BPMN before tearing down the current diagram.
+  let next;
+  if(target.kind==='bpmn'){
+    next=new BpmnJS({additionalModules:[{translate:['value',translate]}]});
+    try{
+      if(target.data)await next.importXML(target.data);
+      else await next.createDiagram();
+    }catch(error){next.destroy();throw error}
+  }else if(target.data)checkGraph(target.kind,target.data);
+  ++session;clearTimeout(pending);modeler?.destroy();diagram?.graph.destroy();
+  modeler=null;diagram=null;current=target;connectMode=false;
+  if(!documents.some(d=>d.id===target.id))documents.push(target);
+  $('canvas').replaceChildren();$('connect').classList.remove('active');
+  $('title').value=target.name;$('notation').value=target.kind;$('kind').textContent=modeName(target.kind);
+  $('palette').hidden=!!next;$('bpmnHelp').hidden=!next;selection(null);options();
+  if(next){
+    modeler=next;modeler.attachTo($('canvas'));
+    modeler.on('commandStack.changed',()=>{changed();selection(modeler.get('selection').get()[0])});
+    modeler.on('selection.changed',event=>selection(event.newSelection[0]));
+    modeler.get('canvas').zoom('fit-viewport','auto');
+  }else{
+    const spec=catalog[target.kind];
+    $('edgeType').replaceChildren(...spec.edges.map(t=>new Option(lines[t].label,t)));
+    $('shapes').replaceChildren(...spec.palette.map(type=>{
+      const b=document.createElement('button');b.textContent=shapes[type].label;b.onclick=()=>diagram.add(type);return b;
+    }));
+    diagram=createGraph($('canvas'),target.kind,target.data,changed,selection,()=>$('edgeType').value,()=>connectMode?'connect':'select');
+    diagram.fit();
+  }
+  await flush();
+}
+function download(name,contents,type) {
+  const url=URL.createObjectURL(new Blob([contents],{type})),a=document.createElement('a');
+  a.href=url;a.download=name.replace(/[<>:"/\\|?*\x00-\x1f]/g,'-');a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+$('notation').add(new Option('BPMN 2.0','bpmn'));
+for(const [id,spec] of Object.entries(catalog))$('notation').add(new Option(spec.name,id));
+$('documents').onchange=e=>{const target=documents.find(d=>d.id===e.target.value);enqueue(()=>mount(target))};
+function create(example){
+  const k=$('notation').value;
+  const data=k==='bpmn'?(example?orderProcess():null):(example?null:{nodes:[],edges:[]});
+  enqueue(()=>mount(doc(k,modeName(k)+(example?' · Пример':' · Новая схема'),data)));
+}
+$('example').onclick=()=>create(true);$('new').onclick=()=>create(false);
+$('copy').onclick=()=>enqueue(async()=>{await flush();await mount(doc(current.kind,current.name+' · TO-BE',structuredClone(current.data)))});
+$('title').onchange=e=>{current.name=e.target.value.trim()||modeName(current.kind);e.target.value=current.name;options();persist()};
+$('label').onchange=e=>{
+  if(modeler){const item=modeler.get('selection').get()[0];if(item)modeler.get('modeling').updateLabel(item,e.target.value)}
+  else{const c=diagram.graph.getSelectionCell();if(c)diagram.graph.getModel().setValue(c,e.target.value)}
+};
+$('condition').onchange=e=>{
+  const selected=modeler.get('selection').get()[0];
+  const body=e.target.value.trim();
+  const expression=body?modeler.get('moddle').create('bpmn:FormalExpression',{body}):undefined;
+  if(expression)expression.$parent=selected.businessObject;
+  modeler.get('modeling').updateProperties(selected,{conditionExpression:expression});
+};
+$('columnAdd').onclick=()=>{
+  const cell=diagram?.graph.getSelectionCell();
+  if(cell?.notationType!=='table')return;
+  const name=$('columnName').value.trim(), type=$('columnType').value.trim(), key=$('columnKey').value;
+  if(!name||!type){status('Укажите имя и тип поля');return}
+  const value=cell.value+'\n'+(key?key+' ':'')+name+': '+type;
+  const model=diagram.graph.getModel();
+  model.beginUpdate();
+  try{
+    model.setValue(cell,value);
+    const geometry=cell.geometry.clone();
+    geometry.height=Math.max(geometry.height,24+value.split('\n').length*20);
+    model.setGeometry(cell,geometry);
+  }finally{model.endUpdate()}
+  $('label').value=value;$('columnName').value='';$('columnType').value='';
+};
+$('paint').onclick=()=>{
+  if(modeler)modeler.get('modeling').setColor(modeler.get('selection').get(),{fill:$('fill').value,stroke:'#36564e'});
+  else diagram.recolor($('fill').value);
+};
+$('delete').onclick=()=>modeler?modeler.get('modeling').removeElements(modeler.get('selection').get()):diagram.graph.removeCells();
+$('connect').onclick=()=>{connectMode=!connectMode;diagram.clearSource();$('connect').classList.toggle('active',connectMode);status(connectMode?'Щёлкните по началу связи, затем по концу.':'Выбор элементов')};
+for(const action of ['undo','redo'])$(action).onclick=()=>{(modeler?modeler.get('commandStack'):diagram.history)[action]()};
+$('fit').onclick=()=>modeler?modeler.get('canvas').zoom('fit-viewport','auto'):diagram.fit();
+for(const [id,factor] of [['more',1.2],['less',1/1.2]])$(id).onclick=()=>{
+  if(modeler){const c=modeler.get('canvas');c.zoom(Math.min(4,Math.max(.15,c.zoom()*factor)),'auto')}
+  else diagram.graph.zoom(factor);
+};
+$('save').onclick=()=>enqueue(async()=>{await flush();const b=current.kind==='bpmn';download(current.name+(b?'.bpmn':'.mwb.json'),b?current.data:JSON.stringify({format:'MWB/1',kind:current.kind,name:current.name,data:current.data},null,2),b?'application/xml':'application/json')});
+$('svg').onclick=()=>enqueue(async()=>{await flush();download(current.name+'.svg',modeler?(await modeler.saveSVG()).svg:diagram.exportSVG(),'image/svg+xml')});
+$('open').onclick=()=>$('file').click();
+$('file').onchange=e=>{
+  const file=e.target.files[0];e.target.value='';if(!file)return;
+  enqueue(async()=>{
+    const raw=await file.text();
+    if(raw.trimStart().startsWith('<'))await mount(doc('bpmn',file.name.replace(/\.(bpmn|xml)$/i,''),raw));
+    else{
+      const data=JSON.parse(raw);
+      if(data.format!=='MWB/1'||typeof data.name!=='string')throw Error('Ожидается файл .bpmn или .mwb.json');
+      checkGraph(data.kind,data.data);await mount(doc(data.kind,data.name,data.data));
+    }
+  });
+};
+document.addEventListener('keydown',e=>{
+  if(!diagram||e.target.matches('input,textarea,select,[contenteditable=true]'))return;
+  if(e.key==='Delete')$('delete').click();
+  if((e.ctrlKey||e.metaKey)&&e.code==='KeyZ'){e.preventDefault();$(e.shiftKey?'redo':'undo').click()}
+});
+registerNotationShapes();
+enqueue(async()=>{
+  let remembered;
+  try{remembered=JSON.parse(localStorage.getItem(dbKey))}catch{}
+  if(Array.isArray(remembered?.documents))documents=remembered.documents;
+  const target=documents.find(d=>d.id===remembered?.active)||doc('bpmn','Обработка заказа · AS-IS',orderProcess());
+  await mount(target);
+});
