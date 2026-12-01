@@ -47,3 +47,27 @@ function validate(p) {
   }
   return p;
 }
+
+function processReachability(project) {
+  const steps = project.nodes.filter(node => node.type !== 'entity');
+  const outgoing = new Map(steps.map(step => [step.id, []]));
+  const incoming = new Set();
+  for (const edge of project.edges) {
+    if (outgoing.has(edge.from) && outgoing.has(edge.to)) {
+      outgoing.get(edge.from).push(edge.to);
+      incoming.add(edge.to);
+    }
+  }
+  const starts = steps.filter(step => step.type === 'event' && !incoming.has(step.id));
+  const pending = starts.map(step => step.id);
+  const reached = new Set(pending);
+  while (pending.length) {
+    for (const next of outgoing.get(pending.pop())) {
+      if (!reached.has(next)) {
+        reached.add(next);
+        pending.push(next);
+      }
+    }
+  }
+  return {starts, total:steps.length, unreachable:steps.filter(step => !reached.has(step.id))};
+}
