@@ -1,10 +1,13 @@
 function registerNotationShapes() {
+  registerSemanticShapes();
   const paths={
+    bullseye:'<ellipse x="0" y="0" w="100" h="100"/><fillstroke/><fillcolor color="#21413b"/><ellipse x="16" y="16" w="68" h="68"/><fill/>',
+    componentBox:'<rect x="4" y="0" w="96" h="100"/><fillstroke/><rect x="0" y="20" w="12" h="12"/><fillstroke/><rect x="0" y="48" w="12" h="12"/><fillstroke/>',
+    processBox:'<roundrect x="0" y="0" w="100" h="100" arcsize="12"/><fillstroke/><path><move x="78" y="18"/><line x="91" y="18"/><move x="86" y="10"/><line x="91" y="18"/><line x="86" y="26"/></path><stroke/>',
     stick:'<ellipse x="34" y="0" w="32" h="24"/><fillstroke/><path><move x="50" y="24"/><line x="50" y="66"/><move x="5" y="39"/><line x="95" y="39"/><move x="50" y="66"/><line x="9" y="98"/><move x="50" y="66"/><line x="91" y="98"/></path><stroke/>',
     lifeline:'<rect x="0" y="0" w="100" h="13"/><fillstroke/><dashed dashed="1"/><path><move x="50" y="13"/><line x="50" y="100"/></path><stroke/>',
     slant:'<path><move x="15" y="0"/><line x="100" y="0"/><line x="85" y="100"/><line x="0" y="100"/><close/></path><fillstroke/>',
-    store:'<path><move x="100" y="0"/><line x="0" y="0"/><line x="0" y="100"/><line x="100" y="100"/><move x="8" y="0"/><line x="8" y="100"/></path><stroke/>',
-    boxParts:'<rect x="0" y="0" w="100" h="100"/><fillstroke/>',
+    store:'<path><move x="0" y="0"/><line x="100" y="0"/><move x="0" y="100"/><line x="100" y="100"/></path><stroke/>',
     cubeBox:'<path><move x="0" y="15"/><line x="12" y="0"/><line x="100" y="0"/><line x="100" y="85"/><line x="88" y="100"/><line x="0" y="100"/><close/></path><fillstroke/><path><move x="0" y="15"/><line x="88" y="15"/><line x="100" y="0"/><move x="88" y="15"/><line x="88" y="100"/></path><stroke/>'
   };
   for(const [name,path] of Object.entries(paths)){
@@ -18,13 +21,17 @@ function registerNotationShapes() {
     canvas.begin();canvas.moveTo(x,y+24);canvas.lineTo(x+w,y+24);canvas.stroke();
   };
   mxCellRenderer.registerShape('boxParts',Compartments);
-  for(const name of ['one','many','zeroMany']){
+  for(const name of ['one','zeroOne','many','zeroMany']){
     mxMarker.addMarker(name,(canvas,shape,type,end,ux,uy)=>{
       const x=end.x,y=end.y;
       return ()=>{
         const point=(d,n)=>[x-ux*d-uy*n,y-uy*d+ux*n];
         const stroke=(a,b)=>{canvas.begin();canvas.moveTo(...a);canvas.lineTo(...b);canvas.stroke()};
-        if(name==='one')stroke(point(7,-6),point(7,6));
+        if(name==='one'||name==='zeroOne'){
+          stroke(point(6,-6),point(6,6));
+          if(name==='one')stroke(point(13,-6),point(13,6));
+          else {const [cx,cy]=point(18,0);canvas.setFillColor('#ffffff');canvas.ellipse(cx-4,cy-4,8,8);canvas.fillAndStroke()}
+        }
         else{
           stroke(point(0,-7),point(13,0));stroke(point(0,7),point(13,0));
           if(name==='many')stroke(point(15,-6),point(15,6));
@@ -34,7 +41,7 @@ function registerNotationShapes() {
     });
   }
 }
-function createGraph(container,kind,documentData,onChange,onSelect,edgeKind,toolKind) {
+function createGraph(container,kind,documentData,onChange,onSelect,edgeKind,toolKind,pageCode) {
   const spec=catalog[kind], graph=new mxGraph(container);
   graph.setHtmlLabels(false);graph.setAllowDanglingEdges(false);graph.setConnectable(true);
   graph.setMultigraph(true);graph.setCellsCloneable(false);graph.setPanning(true);
@@ -53,11 +60,48 @@ function createGraph(container,kind,documentData,onChange,onSelect,edgeKind,tool
     }
     return style;
   }
-  function insertNode(type,label,x,y,w,h,id,color){
-    const c=graph.insertVertex(parent,id,label,x,y,w??shapes[type].width,h??shapes[type].height,vertexStyle(type,color));
-    c.notationType=type;c.tint=color;return c;
+  // Sequence messages attach to the dashed lifeline, including after a resize.
+  const baseStyle=graph.getCellStyle.bind(graph);
+  if(kind==='sequence')graph.getCellStyle=c=>{
+    const style=baseStyle(c);
+    if(!c?.edge || !c.source || !c.target)return style;
+    const a=c.source.geometry,b=c.target.geometry;
+    const y=Math.max(a.y,b.y)+55+(c.level||0)*36;
+    return {...style,exitY:Math.min(.97,(y-a.y)/a.height),entryY:Math.min(.97,(y-b.y)/b.height)};
+  };
+  const originalLabel=graph.convertValueToString.bind(graph);
+  graph.convertValueToString=c=>{
+    const meta=semanticValues(kind,c);
+    if(meta.cardinality){
+      const suffix=/^[1NM*]$/i.test(c.value)?'':c.value;
+      return [meta.cardinality==='one'?'1':'N',suffix].filter(Boolean).join(' · ');
+    }
+    if(meta.operator)return {and:'∧',or:'∨',xor:'XOR'}[meta.operator];
+    return originalLabel(c);
+  };
+  function styleFor(c,values){
+    const base=c.vertex?vertexStyle(c.notationType,graph.getCellStyle(c).fillColor):
+      connectionStyle(c.notationType,c.source,c.target,c.level);
+    return base+semanticStyle(kind,c,values);
   }
-  function insertLink(type,a,b,label,id,level){
+  function applyMeta(c,changes){
+    const values=Object.assign(semanticValues(kind,c),changes);
+    model.setStyle(c,styleFor(c,values));
+  }
+  function nextCode(){
+    const used=new Set(graph.getChildVertices(parent).map(c=>c.code));
+    if(!pageCode && !used.has('A0'))return 'A0';
+    const prefix=(!pageCode||pageCode==='A0')?'A':pageCode.slice(0);
+    let i=1;while(used.has(prefix+i))i++;return prefix+i;
+  }
+  function insertNode(type,label,x,y,w,h,id,color,meta={},code,child){
+    const c=graph.insertVertex(parent,id,label,x,y,w??shapes[type].width,h??shapes[type].height,vertexStyle(type,color));
+    c.notationType=type;
+    if(kind==='idef0'&&type==='function'){c.code=code||nextCode();c.child=child}
+    applyMeta(c,meta);
+    return c;
+  }
+  function insertLink(type,a,b,label,id,level,meta){
     const slot=level??graph.getChildEdges(parent).length;
     if(kind==='sequence'){
       for(const participant of [a,b]){
@@ -67,20 +111,32 @@ function createGraph(container,kind,documentData,onChange,onSelect,edgeKind,tool
       }
     }
     const c=graph.insertEdge(parent,id,label,a,b,connectionStyle(type,a,b,slot));
-    c.notationType=type;c.level=slot;return c;
+    c.notationType=type;c.level=slot;
+    if(kind==='idef0' && !meta){
+      const siblings=graph.getChildEdges(parent).filter(e=>e!==c && e.notationType===type &&
+        (type==='output'?e.source===a:e.target===b));
+      const taken=new Set(siblings.map(e=>semanticValues(kind,e).port));
+      meta={port:['p50','p20','p80','p35','p65'].find(p=>!taken.has(p))||'p50'};
+    }
+    applyMeta(c,meta||{});
+    return c;
   }
   model.beginUpdate();
   try{
     if(documentData){
       const lookup=new Map();
-      for(const n of documentData.nodes)lookup.set(n.id,insertNode(n.type,n.label,n.x,n.y,n.w,n.h,n.id,n.color));
+      for(const n of documentData.nodes)lookup.set(n.id,insertNode(n.type,n.label,n.x,n.y,n.w,n.h,n.id,n.color,n.meta,n.code,n.child));
       for(const e of documentData.edges){
-        const c=insertLink(e.type,lookup.get(e.from),lookup.get(e.to),e.label,e.id,e.level);
+        const c=insertLink(e.type,lookup.get(e.from),lookup.get(e.to),e.label,e.id,e.level,e.meta);
         if(e.points?.length)c.geometry.points=e.points.map(p=>new mxPoint(p.x,p.y));
       }
     }else{
       const nodes=spec.nodes.map(([t,l,x,y])=>insertNode(t,l,x,y));
-      for(const [a,b,t,l] of spec.links)insertLink(t||spec.edges[0],nodes[a],nodes[b],l||'');
+      const edges=spec.links.map(([a,b,t,l])=>insertLink(t||spec.edges[0],nodes[a],nodes[b],l||''));
+      if(kind==='chen'){
+        applyMeta(nodes[1],{relationKind:'identifying'});applyMeta(nodes[2],{entityKind:'weak'});
+        applyMeta(nodes[3],{attributeKind:'key'});applyMeta(edges[1],{participation:'total'});
+      }
     }
   }finally{model.endUpdate()}
   model.addListener(mxEvent.UNDO,(_,evt)=>history.undoableEditHappened(evt.getProperty('edit')));
@@ -92,8 +148,8 @@ function createGraph(container,kind,documentData,onChange,onSelect,edgeKind,tool
   };
   function snapshot(){
     return {nodes:graph.getChildVertices(parent).map(c=>({
-      id:c.id,type:c.notationType,label:c.value,x:c.geometry.x,y:c.geometry.y,w:c.geometry.width,h:c.geometry.height,color:graph.getCellStyle(c).fillColor
-    })),edges:graph.getChildEdges(parent).map(c=>({id:c.id,type:c.notationType,label:c.value,from:c.source.id,to:c.target.id,level:c.level,points:c.geometry.points?.map(({x,y})=>({x,y}))}))};
+      id:c.id,type:c.notationType,label:c.value,meta:semanticValues(kind,c),code:c.code,child:c.child,x:c.geometry.x,y:c.geometry.y,w:c.geometry.width,h:c.geometry.height,color:graph.getCellStyle(c).fillColor
+    })),edges:graph.getChildEdges(parent).map(c=>({id:c.id,type:c.notationType,label:c.value,meta:semanticValues(kind,c),from:c.source.id,to:c.target.id,level:c.level,points:c.geometry.points?.map(({x,y})=>({x,y}))}))};
   }
   function exportSVG(){
     const bounds=graph.getGraphBounds(),s=graph.view.scale;
@@ -115,7 +171,39 @@ function createGraph(container,kind,documentData,onChange,onSelect,edgeKind,tool
       linkSource=null;graph.setSelectionCell(edge);
     }
   });
-  return {graph,history,snapshot,exportSVG,clearSource:()=>{linkSource=null},
+  return {graph,history,snapshot,exportSVG,applyMeta,
+    moveMessage(cell,offset){
+      const sequence=graph.getChildEdges(parent).sort((a,b)=>a.level-b.level);
+      const index=sequence.indexOf(cell),other=sequence[index+offset];
+      if(!other)return;
+      model.beginUpdate();
+      try{
+        [sequence[index],sequence[index+offset]]=[other,cell];
+        sequence.forEach((edge,level)=>{
+          if(edge.level===level)return;
+          model.execute({previous:level,execute(){
+            const old=edge.level;edge.level=this.previous;this.previous=old;
+          }});
+          model.setStyle(edge,connectionStyle(edge.notationType,edge.source,edge.target,level));
+        });
+      }finally{model.endUpdate()}
+      graph.refresh();onSelect(cell);
+    },
+    changeLine(cell,type){
+      if(!spec.edges.includes(type))return;
+      model.beginUpdate();
+      try{
+        const change={previous:type,execute(){
+          const old=cell.notationType;cell.notationType=this.previous;this.previous=old;
+        }};
+        model.execute(change);
+        if(['include','extend'].includes(type))model.setValue(cell,lines[type].label);
+        else if(['«include»','«extend»'].includes(cell.value))model.setValue(cell,'');
+        model.setStyle(cell,styleFor(cell,defaults(kind,cell)));
+      }finally{model.endUpdate()}
+      onSelect(cell);
+    },
+    clearSource:()=>{linkSource=null},
     add(type){
       const count=graph.getChildVertices(parent).length;
       const c=insertNode(type,shapes[type].label,50+(count%4)*170,65+Math.floor(count/4)*100);

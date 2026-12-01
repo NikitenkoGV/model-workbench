@@ -2,3 +2,4 @@
 
 #fields{margin:8px 0 14px}#fields summary{cursor:pointer;color:var(--green)}#fields input{width:100%;border:1px solid var(--line);border-radius:5px;padding:5px}
 #conditionField[hidden]{display:none}
+#semanticFields label input{display:block;width:100%;border:1px solid var(--line);border-radius:5px;padding:5px}
