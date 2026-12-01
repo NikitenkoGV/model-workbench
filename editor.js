@@ -1,0 +1,149 @@
+'use strict';
+const $=id=>document.getElementById(id);
+const board=$('board'), panel=$('panel'), key='model-workbench-v1';
+let project=example(), dataView=false, selected='order', source=null;
+const findNode=id=>project.nodes.find(n=>n.id===id);
+const visible=n=>(n.type==='entity')===dataView;
+const status=message=>{$('status').textContent=message};
+try {
+  const saved=localStorage.getItem(key);
+  if(saved) project=validate(JSON.parse(saved));
+} catch {status('Не удалось прочитать локальный проект. Открыт пример.')}
+function save() {
+  try {localStorage.setItem(key,JSON.stringify(project));status('Сохранено в этом браузере');}
+  catch {status('Локальное сохранение недоступно. Используйте экспорт JSON.');}
+}
+function element(tag,text='') {
+  const item=document.createElement(tag);item.textContent=text;return item;
+}
+function button(title,action) {
+  const b=element('button',title);b.onclick=action;return b;
+}
+function go(id) {
+  const n=findNode(id);dataView=n.type==='entity';selected=id;source=null;render();
+  views.get(id)?.scrollIntoView({block:'nearest',inline:'nearest'});
+}
+function field(title,value,multiline,onEdit) {
+  const label=element('label',title), input=element(multiline?'textarea':'input');
+  input.value=value;input.oninput=()=>{onEdit(input.value);save();draw()};
+  label.append(input);panel.append(label);
+}
+function inspector() {
+  const n=findNode(selected);
+  panel.replaceChildren(element('h2','Свойства'));
+  if(!n){panel.append('Выберите элемент на схеме.');return}
+  field('Название',n.name,false,v=>n.name=v);
+  field(dataView?'Атрибуты':'Требование',n.detail,true,v=>n.detail=v);
+  panel.append(element('h3',dataView?'Шаги процесса':'Связанные сущности'));
+  const related=project.nodes.filter(other=>dataView?other.links.includes(n.id):other.type==='entity');
+  for(const other of related) {
+    const row=element('div');row.className='row';
+    if(!dataView){
+      const label=element('label'), box=element('input');box.type='checkbox';box.checked=n.links.includes(other.id);
+      box.onchange=()=>{n.links=n.links.filter(id=>id!==other.id);if(box.checked)n.links.push(other.id);save();inspector()};
+      label.append(box,other.name);row.append(label);
+    } else row.append(other.name);
+    if(dataView||n.links.includes(other.id)) row.append(button('Перейти ↗',()=>go(other.id)));
+    panel.append(row);
+  }
+  for(const edge of project.edges.filter(e=>e.from===n.id)) {
+    const dest=findNode(edge.to);
+    field('Связь → '+dest.name,edge.label,false,v=>edge.label=v);
+    panel.append(button('Убрать связь',()=>{project.edges=project.edges.filter(e=>e!==edge);save();render()}));
+  }
+  panel.append(element('hr'),button('Удалить элемент',()=>{
+    if(!confirm('Удалить элемент и его связи?'))return;
+    project.nodes=project.nodes.filter(other=>other!==n);
+    project.nodes.forEach(other=>other.links=other.links.filter(id=>id!==n.id));
+    project.edges=project.edges.filter(e=>e.from!==n.id && e.to!==n.id);
+    selected=source=null;save();render();
+  }));
+}
+const views=new Map();
+function svg(tag,attrs) {
+  const s=document.createElementNS('http://www.w3.org/2000/svg',tag);
+  for(const [k,v] of Object.entries(attrs)) s.setAttribute(k,v);
+  return s;
+}
+function wires() {
+  const layer=$('lines').querySelector('g');layer.replaceChildren();
+  for(const e of project.edges) {
+    const a=views.get(e.from), b=views.get(e.to);
+    if(!a||!b)continue;
+    const ax=a.offsetLeft+a.offsetWidth/2, ay=a.offsetTop+a.offsetHeight/2;
+    const bx=b.offsetLeft+b.offsetWidth/2, by=b.offsetTop+b.offsetHeight/2;
+    const dx=bx-ax,dy=by-ay;
+    if(!dx&&!dy)continue;
+    const inset=el=>Math.min(el.offsetWidth/2/Math.abs(dx),el.offsetHeight/2/Math.abs(dy));
+    const i=inset(a),j=inset(b);
+    layer.append(svg('line',{x1:ax+dx*i,y1:ay+dy*i,x2:bx-dx*j,y2:by-dy*j,stroke:'#627c86','stroke-width':2,'marker-end':'url(#arrow)'}));
+    const t=svg('text',{x:(ax+bx)/2+5,y:(ay+by)/2-8,fill:'#425963','font-size':13});t.textContent=e.label;layer.append(t);
+  }
+}
+function select(n) {
+  if(source && source!==n.id) {
+    if(!project.edges.some(e=>e.from===source && e.to===n.id))project.edges.push({from:source,to:n.id,label:''});
+    source=null;save();
+  }
+  selected=n.id;render();
+}
+function draw() {
+  for(const el of views.values())el.remove();
+  views.clear();
+  let width=680,height=450;
+  for(const n of project.nodes.filter(visible)){
+    const el=element('button',n.name);el.className='node '+n.type+(n.id===selected?' selected':'');
+    if(n.type==='entity')el.append(element('small',n.detail));
+    el.style.left=n.x+'px';el.style.top=n.y+'px';board.append(el);views.set(n.id,el);
+    width=Math.max(width,n.x+el.offsetWidth+48);height=Math.max(height,n.y+el.offsetHeight+48);
+    el.onclick=()=>select(n);
+    el.onpointerdown=down=>{
+      if(down.button!==0||source)return;
+      const x=n.x,y=n.y;let moved=false;el.setPointerCapture(down.pointerId);
+      el.onpointermove=move=>{
+        const dx=move.clientX-down.clientX,dy=move.clientY-down.clientY;
+        if(!moved && Math.abs(dx)+Math.abs(dy)<4)return;
+        moved=true;n.x=Math.max(0,x+dx);n.y=Math.max(0,y+dy);
+        el.style.left=n.x+'px';el.style.top=n.y+'px';wires();
+      };
+      el.onpointercancel=()=>{n.x=x;n.y=y;draw()};
+      el.onpointerup=()=>{el.onpointermove=null;if(moved){selected=n.id;save();render()}};
+    };
+  }
+  board.style.width=width+'px';board.style.height=height+'px';
+  $('lines').setAttribute('width',width);$('lines').setAttribute('height',height);wires();
+}
+function render() {
+  if(!project.nodes.some(n=>visible(n)&&n.id===selected))selected=project.nodes.find(visible)?.id??null;
+  $('process').classList.toggle('active',!dataView);$('data').classList.toggle('active',dataView);
+  const old=$('kind').value;$('kind').replaceChildren();
+  for(const [value,name] of Object.entries(types).filter(([v])=>(v==='entity')===dataView))$('kind').add(new Option(name,value));
+  if([...$('kind').options].some(o=>o.value===old))$('kind').value=old;
+  $('connect').disabled=!selected;$('connect').textContent=source?'Отмена связи':'Соединить';
+  draw();inspector();
+}
+function switchView(data){dataView=data;selected=source=null;render()}
+$('process').onclick=()=>switchView(false);$('data').onclick=()=>switchView(true);
+$('connect').onclick=()=>{source=source?null:selected;render();status(source?'Выберите конечный элемент':'Создание связи отменено')};
+$('add').onclick=()=>{
+  const type=$('kind').value, count=views.size, id=crypto.randomUUID();
+  project.nodes.push(node(id,type,types[type],50+(count%3)*190,60+Math.floor(count/3)*130));
+  save();go(id);
+};
+$('fresh').onclick=()=>{if(confirm('Начать пустой проект? Для сохранения текущего отдельно используйте экспорт.')){
+  project={version:1,nodes:[],edges:[]};switchView(false);save();
+}};
+$('download').onclick=()=>{
+  const url=URL.createObjectURL(new Blob([JSON.stringify(project,null,2)],{type:'application/json'}));
+  const a=element('a');a.href=url;a.download='model-workbench.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+$('open').onclick=()=>$('file').click();
+$('file').onchange=async e=>{
+  const file=e.target.files[0];if(!file)return;
+  try {
+    const loaded=validate(JSON.parse(await file.text()));
+    if(confirm('Заменить текущий проект содержимым файла?')){project=loaded;switchView(false);save()}
+  } catch {status('Файл не является корректным проектом версии 1.')}
+  e.target.value='';
+};
+render();
