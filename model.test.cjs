@@ -19,3 +19,20 @@ test('a process connector cannot point into the data diagram', () => {
   project.edges.push({from:'cart', to:'orders', label:''});
   assert.throws(() => model.validate(project));
 });
+test('version 1 imports preserve rules and entity attributes', () => {
+  const legacy=model.example();
+  legacy.version=1;
+  delete legacy.requirements;
+  legacy.nodes.find(n=>n.id==='order').detail='Есть хотя бы одна позиция';
+  const restored=model.validate(legacy);
+  assert.equal(restored.version,2);
+  assert.equal(restored.requirements[0].text,'Есть хотя бы одна позиция');
+  assert.equal(restored.requirements[0].steps[0],'order');
+  assert.equal(restored.nodes.find(n=>n.id==='items').detail,legacy.nodes.find(n=>n.id==='items').detail);
+  assert.equal(model.validate(restored).requirements.length,1);
+});
+test('requirements cannot reference missing steps', () => {
+  const p=model.example();
+  p.requirements[0].steps.push('missing');
+  assert.throws(()=>model.validate(p));
+});
