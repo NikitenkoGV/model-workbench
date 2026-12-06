@@ -95,7 +95,7 @@ function createGraph(container,kind,documentData,onChange,onSelect,edgeKind,tool
     let i=1;while(used.has(prefix+i))i++;return prefix+i;
   }
   function insertNode(type,label,x,y,w,h,id,color,meta={},code,child){
-    const c=graph.insertVertex(parent,id,label,x,y,w??shapes[type].width,h??shapes[type].height,vertexStyle(type,color));
+    const c=graph.insertVertex(parent,id??freshId(),label,x,y,w??shapes[type].width,h??shapes[type].height,vertexStyle(type,color));
     c.notationType=type;
     if(kind==='idef0'&&type==='function'){c.code=code||nextCode();c.child=child}
     applyMeta(c,meta);
@@ -110,7 +110,7 @@ function createGraph(container,kind,documentData,onChange,onSelect,edgeKind,tool
         if(geometry.height<needed){geometry.height=needed;model.setGeometry(participant,geometry)}
       }
     }
-    const c=graph.insertEdge(parent,id,label,a,b,connectionStyle(type,a,b,slot));
+    const c=graph.insertEdge(parent,id??freshId(),label,a,b,connectionStyle(type,a,b,slot));
     c.notationType=type;c.level=slot;
     if(kind==='idef0' && !meta){
       const siblings=graph.getChildEdges(parent).filter(e=>e!==c && e.notationType===type &&

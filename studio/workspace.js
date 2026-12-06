@@ -35,7 +35,7 @@ function refreshFinder(){
 function revealElement(id){
   const cell=diagramItems().find(item=>item.id===id);
   if(!cell)return;
-  if(modeler){modeler.get('selection').select(cell);modeler.get('canvas').scrollToElement(cell)}
+  if(modeler){modeler.get('canvas').scrollToElement(cell);modeler.get('selection').select(cell)}
   else{diagram.graph.setSelectionCell(cell);diagram.graph.scrollCellToVisible(cell)}
 }
 function describeSelection(cell){
@@ -107,7 +107,8 @@ function editTable(remove=false){
 }
 async function importWorkspace(data){
   if(!Array.isArray(data.documents)||!data.documents.length)throw Error('Комплект не содержит диаграмм');
-  const imported=[];
+  if(data.format==='MWB-PROJECT/2'&&!Array.isArray(data.requirements))throw Error('Нет реестра требований комплекта');
+  const imported=[],documentMap=new Map();
   for(const item of data.documents){
     if(typeof item?.name!=='string')throw Error('Нет названия диаграммы');
     if(item.kind==='bpmn'){
@@ -118,18 +119,24 @@ async function importWorkspace(data){
       if(!Object.hasOwn(catalog,item.kind))throw Error('Неизвестная нотация');
       checkGraph(item.kind,item.data);
     }
-    imported.push(doc(item.kind,item.name,item.data));
+    const copy=doc(item.kind,item.name,item.data);
+    if(item.id!==undefined||data.format==='MWB-PROJECT/2'){
+      if(typeof item.id!=='string'||!item.id.trim()||documentMap.has(item.id))throw Error('Некорректный ID диаграммы комплекта');
+      documentMap.set(item.id,copy.id);
+    }
+    imported.push(copy);
   }
+  const incoming=receiveRequirements(data.requirements===undefined?[]:data.requirements,documentMap,requirements,freshId);
   const active=Number.isInteger(data.active)&&imported[data.active]?data.active:0;
   await mount(imported[active]);
   for(const item of imported)if(item!==current)documents.push(item);
-  options();persist();
+  requirements.push(...incoming);options();persist();
 }
 function setupWorkspace(){
   $('archive').onclick=()=>enqueue(async()=>{
     await flush();
-    download('Model-Workbench.mwb-project.json',JSON.stringify({format:'MWB-PROJECT/1',active:documents.indexOf(current),
-      documents:documents.map(({kind,name,data})=>({kind,name,data}))},null,2),'application/json');
+    download('Model-Workbench.mwb-project.json',JSON.stringify({format:'MWB-PROJECT/2',active:documents.indexOf(current),
+      documents,requirements},null,2),'application/json');
   });
   $('findElement').oninput=refreshFinder;
   $('elementList').onchange=e=>revealElement(e.target.value);
@@ -147,6 +154,7 @@ function setupWorkspace(){
   }
   $('canvas').addEventListener('pointerdown',()=>document.body.classList.remove('inspector-open','library-open'));
   document.addEventListener('keydown',e=>{
+    if(document.querySelector('dialog[open]'))return;
     if((e.ctrlKey||e.metaKey)&&e.code==='KeyS'){e.preventDefault();$('save').click()}
     if(e.key==='Escape')document.body.classList.remove('inspector-open','library-open');
   });

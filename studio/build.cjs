@@ -6,7 +6,7 @@ function copy(from,to) {
   fs.mkdirSync(path.dirname(target),{recursive:true});
   fs.cpSync(path.join(root,from),target,{recursive:true});
 }
-for(const name of ['index.html','studio.css','graph.js','semantics.js','catalog.js','app.js','workspace.js','bpmn-example.js'])copy('studio/'+name,name);
+for(const name of ['index.html','studio.css','graph.js','semantics.js','catalog.js','app.js','workspace.js','trace-model.js','trace-ui.js','bpmn-example.js'])copy('studio/'+name,name);
 copy('index.html','workbench.html');
 copy('node_modules/bpmn-js/dist/bpmn-modeler.production.min.js','vendor/bpmn/bpmn-modeler.production.min.js');
 copy('node_modules/bpmn-js/dist/assets','vendor/bpmn/assets');

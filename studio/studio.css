@@ -25,3 +25,14 @@ main{grid-template-columns:224px minmax(0,1fr) 252px}
 @media(max-width:999px){main{grid-template-columns:185px minmax(0,1fr) 206px}#library,#inspector{padding:10px}.bar{flex-wrap:wrap}}
 @media(max-width:760px){main{position:relative;display:flex}.workspace{width:100%;height:100%}#panelTabs{display:flex;gap:8px;padding:5px 8px;background:#edf3ee}#library,#inspector{display:none;position:absolute;inset:0 auto 0 0;width:min(78vw,290px);z-index:20;box-shadow:4px 3px 16px #16392d30}#inspector{inset:0 0 0 auto}body.library-open #library,body.inspector-open #inspector{display:block}.bar{gap:4px}.bar div{gap:2px}.bar button{font-size:12px}header strong{flex:1 0 36%}header input{max-width:60%}}
 #neighbors{margin:18px 0 0}#neighbors button{display:block;width:100%;margin:3px 0;text-align:left;overflow-wrap:anywhere}#layoutTools{margin:14px 0 6px}summary{cursor:pointer;color:var(--green)}
+.project-actions{display:grid;gap:6px}
+dialog{color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:22px;max-height:86dvh;box-shadow:0 12px 64px #16392d38}
+dialog::backdrop{background:#15302d66}#registryDialog{width:min(740px,96vw)}#reqDialog{width:min(470px,96vw)}
+.trace-heading,.trace-controls,.trace-link,.trace-card-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.trace-heading,.trace-card-head{justify-content:space-between}.trace-heading small{font-size:10px;letter-spacing:.13em;color:var(--green)}
+dialog h2{margin:0}.trace-hint,#traceSummary,.trace-note{color:#52675f}.trace-controls{margin:10px 0}
+#reqSearch,#reqForm input,#reqForm select{border:1px solid var(--line);border-radius:7px;padding:7px}#reqSearch{min-width:120px;flex:1}
+#reqForm input,#reqForm select{width:100%;display:block}#reqList{display:grid;gap:10px}.trace-card{padding:14px;border:1px solid var(--line);border-radius:10px;background:#f8fbf8;overflow-wrap:anywhere}
+.trace-code{font-weight:700;color:var(--accent)}.trace-badge{border-radius:12px;padding:2px 8px;background:#e1eee8;font-size:12px}.trace-card h3{margin:7px 0;font-size:16px;white-space:pre-line}.trace-note{white-space:pre-line;margin:5px 0}
+.trace-link{margin:5px 0}.trace-link button:first-child{text-align:left}.trace-broken{color:#8e421c}#attached button{display:block;width:100%;text-align:left;margin-bottom:4px;overflow-wrap:anywhere}
+@media(max-width:600px){dialog{padding:12px}.trace-controls button{flex-grow:1}}

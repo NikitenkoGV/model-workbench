@@ -4,7 +4,7 @@ const dbKey='model-workbench-studio-1';
 const modeName=k=>k==='bpmn'?'BPMN 2.0':catalog[k].name;
 const status=message=>{$('status').textContent=message};
 let documents=[],current,modeler,diagram,connectMode=false,pending,session=0,queue=Promise.resolve();
-let pathIds=[];
+let pathIds=[],requirements=[];
 function pageNode(root,path){
   let data=root,node;
   for(const id of path){node=data.nodes.find(n=>n.id===id);data=node.child}
@@ -38,8 +38,8 @@ function enqueue(action) {
   return queue;
 }
 function persist() {
-  try{localStorage.setItem(dbKey,JSON.stringify({documents,active:current.id}));status('Сохранено в этом браузере')}
-  catch{status('Память браузера недоступна. Сохраните диаграмму в файл.')}
+  try{localStorage.setItem(dbKey,JSON.stringify({documents,requirements,active:current.id}));status('Сохранено в этом браузере')}
+  catch{status('Память браузера недоступна. Скачайте комплект проекта.')}
 }
 async function flush() {
   clearTimeout(pending);
@@ -68,7 +68,7 @@ function options(){
   $('documents').value=current.id;
 }
 function selection(cell) {
-  describeSelection(cell);semanticInspector(current?.kind,cell);
+  renderTraceInspector(cell);describeSelection(cell);semanticInspector(current?.kind,cell);
   if(cell?.notationType==='table')tableFields(cell);
   const b=modeler?cell?.businessObject:null;
   const conditional=b?.$type==='bpmn:SequenceFlow' && b.sourceRef &&
@@ -212,22 +212,23 @@ $('file').onchange=e=>{
     if(raw.trimStart().startsWith('<'))await mount(doc('bpmn',file.name.replace(/\.(bpmn|xml)$/i,''),raw));
     else{
       const data=JSON.parse(raw);
-      if(data.format==='MWB-PROJECT/1'){await importWorkspace(data);return}
+      if(['MWB-PROJECT/1','MWB-PROJECT/2'].includes(data.format)){await importWorkspace(data);return}
       if(data.format!=='MWB/1'||typeof data.name!=='string')throw Error('Ожидается файл .bpmn или .mwb.json');
       checkGraph(data.kind,data.data);await mount(doc(data.kind,data.name,data.data));
     }
   });
 };
 document.addEventListener('keydown',e=>{
-  if(!diagram||e.target.matches('input,textarea,select,[contenteditable=true]'))return;
+  if(document.querySelector("dialog[open]")||!diagram||e.target.matches('input,textarea,select,[contenteditable=true]'))return;
   if(e.key==='Delete')$('delete').click();
   if((e.ctrlKey||e.metaKey)&&e.code==='KeyZ'){e.preventDefault();$(e.shiftKey?'redo':'undo').click()}
 });
-setupWorkspace();registerNotationShapes();
+setupTrace();setupWorkspace();registerNotationShapes();
 enqueue(async()=>{
   let remembered;
   try{remembered=JSON.parse(localStorage.getItem(dbKey))}catch{}
   if(Array.isArray(remembered?.documents))documents=remembered.documents;
+  if(Array.isArray(remembered?.requirements))requirements=remembered.requirements;
   const target=documents.find(d=>d.id===remembered?.active)||doc('bpmn','Обработка заказа · AS-IS',orderProcess());
   await mount(target);
 });
