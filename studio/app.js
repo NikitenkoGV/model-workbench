@@ -51,17 +51,25 @@ async function flush() {
     persist()}
 }
 function changed(){
-  showIssues();
+  showIssues();refreshFinder();
   clearTimeout(pending);
   pending=setTimeout(()=>enqueue(flush),0);
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden && current)enqueue(flush)});
 function options(){
-  $('documents').replaceChildren(...documents.map(d=>new Option(d.name,d.id)));
+  const groups=new Map();
+  for(const d of documents){
+    if(!groups.has(d.kind)){
+      const group=document.createElement('optgroup');group.label=modeName(d.kind);groups.set(d.kind,group);
+    }
+    groups.get(d.kind).append(new Option(d.name,d.id));
+  }
+  $('documents').replaceChildren(...groups.values());
   $('documents').value=current.id;
 }
 function selection(cell) {
-  semanticInspector(current?.kind,cell);
+  describeSelection(cell);semanticInspector(current?.kind,cell);
+  if(cell?.notationType==='table')tableFields(cell);
   const b=modeler?cell?.businessObject:null;
   const conditional=b?.$type==='bpmn:SequenceFlow' && b.sourceRef &&
     ['bpmn:Task','bpmn:Activity','bpmn:ExclusiveGateway','bpmn:InclusiveGateway','bpmn:ComplexGateway'].some(type=>b.sourceRef.$instanceOf(type));
@@ -117,6 +125,7 @@ async function mount(target,nextPath=[]){
   modeler=null;diagram=null;current=target;pathIds=nextPath;connectMode=false;
   if(!documents.some(d=>d.id===target.id))documents.push(target);
   $('canvas').replaceChildren();$('connect').classList.remove('active');
+  $('findElement').value='';
   $('title').value=target.name;$('notation').value=target.kind;$('kind').textContent=modeName(target.kind);
   const page=nextPath.length?pageNode(target.data,nextPath):null;
   if(target.kind==='idef0')$('kind').textContent+=' · '+(page?.code||'A-0');
@@ -126,6 +135,7 @@ async function mount(target,nextPath=[]){
   if(next){
     modeler=next;modeler.attachTo($('canvas'));
     modeler.on('commandStack.changed',()=>{changed();selection(modeler.get('selection').get()[0])});
+    modeler.on('canvas.viewbox.changed',refreshZoom);
     modeler.on('selection.changed',event=>selection(event.newSelection[0]));
     modeler.get('canvas').zoom('fit-viewport','auto');
   }else{
@@ -135,8 +145,10 @@ async function mount(target,nextPath=[]){
       const b=document.createElement('button');b.textContent=shapes[type].label;b.onclick=()=>diagram.add(type);return b;
     }));
     diagram=createGraph($('canvas'),target.kind,page?page.child:target.data,changed,selection,()=>$('edgeType').value,()=>connectMode?'connect':'select',page?.code);
+    for(const event of [mxEvent.SCALE,mxEvent.SCALE_AND_TRANSLATE])diagram.graph.view.addListener(event,refreshZoom);
     diagram.fit();
   }
+  refreshZoom();refreshFinder();refreshGeometryTools();
   await flush();
 }
 function showIssues(){
@@ -169,7 +181,7 @@ $('copy').onclick=()=>enqueue(async()=>{await flush();await mount(doc(current.ki
 $('title').onchange=e=>{current.name=e.target.value.trim()||modeName(current.kind);e.target.value=current.name;options();persist()};
 $('label').onchange=e=>{
   if(modeler){const item=modeler.get('selection').get()[0];if(item)modeler.get('modeling').updateLabel(item,e.target.value)}
-  else{const c=diagram.graph.getSelectionCell();if(c)diagram.graph.getModel().setValue(c,e.target.value)}
+  else{const c=diagram.graph.getSelectionCell();if(c){diagram.graph.getModel().setValue(c,e.target.value);if(c.notationType==='table')tableFields(c)}}
 };
 $('condition').onchange=e=>{
   const selected=modeler.get('selection').get()[0];
@@ -177,22 +189,6 @@ $('condition').onchange=e=>{
   const expression=body?modeler.get('moddle').create('bpmn:FormalExpression',{body}):undefined;
   if(expression)expression.$parent=selected.businessObject;
   modeler.get('modeling').updateProperties(selected,{conditionExpression:expression});
-};
-$('columnAdd').onclick=()=>{
-  const cell=diagram?.graph.getSelectionCell();
-  if(cell?.notationType!=='table')return;
-  const name=$('columnName').value.trim(), type=$('columnType').value.trim(), key=$('columnKey').value;
-  if(!name||!type){status('Укажите имя и тип поля');return}
-  const value=cell.value+'\n'+(key?key+' ':'')+name+': '+type;
-  const model=diagram.graph.getModel();
-  model.beginUpdate();
-  try{
-    model.setValue(cell,value);
-    const geometry=cell.geometry.clone();
-    geometry.height=Math.max(geometry.height,24+value.split('\n').length*20);
-    model.setGeometry(cell,geometry);
-  }finally{model.endUpdate()}
-  $('label').value=value;$('columnName').value='';$('columnType').value='';
 };
 $('paint').onclick=()=>{
   if(modeler)modeler.get('modeling').setColor(modeler.get('selection').get(),{fill:$('fill').value,stroke:'#36564e'});
@@ -204,7 +200,7 @@ for(const action of ['undo','redo'])$(action).onclick=()=>{(modeler?modeler.get(
 $('fit').onclick=()=>modeler?modeler.get('canvas').zoom('fit-viewport','auto'):diagram.fit();
 for(const [id,factor] of [['more',1.2],['less',1/1.2]])$(id).onclick=()=>{
   if(modeler){const c=modeler.get('canvas');c.zoom(Math.min(4,Math.max(.15,c.zoom()*factor)),'auto')}
-  else diagram.graph.zoom(factor);
+  else diagram.graph.zoom(factor);refreshZoom();
 };
 $('save').onclick=()=>enqueue(async()=>{await flush();const b=current.kind==='bpmn';download(current.name+(b?'.bpmn':'.mwb.json'),b?current.data:JSON.stringify({format:'MWB/1',kind:current.kind,name:current.name,data:current.data},null,2),b?'application/xml':'application/json')});
 $('svg').onclick=()=>enqueue(async()=>{await flush();download(current.name+'.svg',modeler?(await modeler.saveSVG()).svg:diagram.exportSVG(),'image/svg+xml')});
@@ -216,6 +212,7 @@ $('file').onchange=e=>{
     if(raw.trimStart().startsWith('<'))await mount(doc('bpmn',file.name.replace(/\.(bpmn|xml)$/i,''),raw));
     else{
       const data=JSON.parse(raw);
+      if(data.format==='MWB-PROJECT/1'){await importWorkspace(data);return}
       if(data.format!=='MWB/1'||typeof data.name!=='string')throw Error('Ожидается файл .bpmn или .mwb.json');
       checkGraph(data.kind,data.data);await mount(doc(data.kind,data.name,data.data));
     }
@@ -226,7 +223,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Delete')$('delete').click();
   if((e.ctrlKey||e.metaKey)&&e.code==='KeyZ'){e.preventDefault();$(e.shiftKey?'redo':'undo').click()}
 });
-registerNotationShapes();
+setupWorkspace();registerNotationShapes();
 enqueue(async()=>{
   let remembered;
   try{remembered=JSON.parse(localStorage.getItem(dbKey))}catch{}

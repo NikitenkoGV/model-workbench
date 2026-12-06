@@ -3,3 +3,25 @@
 #fields{margin:8px 0 14px}#fields summary{cursor:pointer;color:var(--green)}#fields input{width:100%;border:1px solid var(--line);border-radius:5px;padding:5px}
 #conditionField[hidden]{display:none}
 #semanticFields label input{display:block;width:100%;border:1px solid var(--line);border-radius:5px;padding:5px}
+
+/* Dedicated navigation, canvas and contextual inspector. */
+:root{--surface:#f7faf8;--ink:#193f38;--accent:#086b59}
+main{grid-template-columns:224px minmax(0,1fr) 252px}
+#library,#inspector{padding:18px 15px;background:var(--surface);scrollbar-width:thin}
+#inspector{background:#fff;border-left:1px solid var(--line);border-right:0}
+#library h2,#inspector h2{color:var(--ink);font-size:15px;letter-spacing:-.25px}
+.project-actions{margin-top:7px}.project-actions button{width:100%}
+#selectionType{font-size:13px;color:#276454;margin:0 0 7px}
+#findElement{width:100%;margin-bottom:5px}
+#findElement,#bpmnFields input,#inspector textarea,#inspector select{border:1px solid #c9d8d1;border-radius:6px;padding:7px;background:#fff}
+#inspector textarea:disabled{background:#f0f3f0}
+#zoomLevel{font-variant-numeric:tabular-nums;min-width:40px;text-align:center;color:#50695f}
+#panelTabs{display:none}
+#shapes button{flex:1 0 42%;min-height:36px;text-align:left;border-left:3px solid #7eac96}
+#issueList button{width:100%;margin:3px 0;text-align:left}
+#inspector label{font-size:13px;font-weight:550}
+#canvas{isolation:isolate}#library a{display:block;font-size:13px}
+@media(min-width:1000px){header{padding:11px 22px}.bar{min-height:51px}}
+@media(max-width:999px){main{grid-template-columns:185px minmax(0,1fr) 206px}#library,#inspector{padding:10px}.bar{flex-wrap:wrap}}
+@media(max-width:760px){main{position:relative;display:flex}.workspace{width:100%;height:100%}#panelTabs{display:flex;gap:8px;padding:5px 8px;background:#edf3ee}#library,#inspector{display:none;position:absolute;inset:0 auto 0 0;width:min(78vw,290px);z-index:20;box-shadow:4px 3px 16px #16392d30}#inspector{inset:0 0 0 auto}body.library-open #library,body.inspector-open #inspector{display:block}.bar{gap:4px}.bar div{gap:2px}.bar button{font-size:12px}header strong{flex:1 0 36%}header input{max-width:60%}}
+#neighbors{margin:18px 0 0}#neighbors button{display:block;width:100%;margin:3px 0;text-align:left;overflow-wrap:anywhere}#layoutTools{margin:14px 0 6px}summary{cursor:pointer;color:var(--green)}
