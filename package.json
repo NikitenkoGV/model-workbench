@@ -5,7 +5,7 @@
   "description": "Автономная студия моделирования для системного аналитика",
   "scripts": {
     "build": "node build.cjs && node studio/build.cjs",
-    "test": "node --test model.test.cjs"
+    "test": "node --test model.test.cjs tests/trace-model.test.cjs"
   },
   "dependencies": {
     "bpmn-js": "18.33.1",
