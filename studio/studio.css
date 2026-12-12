@@ -36,3 +36,48 @@ dialog h2{margin:0}.trace-hint,#traceSummary,.trace-note{color:#52675f}.trace-co
 .trace-code{font-weight:700;color:var(--accent)}.trace-badge{border-radius:12px;padding:2px 8px;background:#e1eee8;font-size:12px}.trace-card h3{margin:7px 0;font-size:16px;white-space:pre-line}.trace-note{white-space:pre-line;margin:5px 0}
 .trace-link{margin:5px 0}.trace-link button:first-child{text-align:left}.trace-broken{color:#8e421c}#attached button{display:block;width:100%;text-align:left;margin-bottom:4px;overflow-wrap:anywhere}
 @media(max-width:600px){dialog{padding:12px}.trace-controls button{flex-grow:1}}
+
+#reqDocument{max-width:100%;min-width:0}
+#registryDialog.matrix-view{width:min(1140px,96vw)}
+.trace-switch{display:inline-flex;background:#eaf2ee;padding:3px;border-radius:9px}
+.trace-switch button{background:transparent;border-color:transparent;padding:5px 13px}
+.trace-switch button[aria-pressed=true]{background:var(--green);color:white}
+#reqDocument{flex:1;min-width:min(180px,100%)}
+#reqList{grid-template-columns:minmax(0,1fr)}
+.matrix-scroll{overflow:auto;max-height:49dvh;border:1px solid var(--line);border-radius:10px}
+.trace-matrix{border-spacing:0;width:100%;text-align:left;overflow-wrap:anywhere}
+.trace-matrix :is(th,td){min-width:190px;max-width:290px;padding:12px;vertical-align:top;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.trace-matrix th{background:#f5faf7;position:sticky;left:0;font-weight:500;z-index:1}
+.trace-matrix thead th{top:0;left:auto;background:#e5f1eb;font-weight:600;z-index:2}
+.trace-matrix th:first-child{min-width:230px;left:0}
+.trace-matrix thead th:first-child{z-index:3}
+.trace-matrix button{color:var(--green);text-align:left;max-width:100%;padding:4px 8px;margin:0 6px 5px 0}
+.trace-matrix td>*{display:block}
+.trace-matrix tr:hover td{background:#f7fbf9}
+@media(max-width:600px){
+  .trace-matrix :is(th,td){min-width:150px;padding:8px;font-size:13px}
+  .trace-matrix th:first-child{min-width:132px;width:132px}
+  .trace-matrix .trace-badge{display:block;width:fit-content;margin-bottom:5px}
+  #reqSearch,#reqDocument,#reqFilter{flex-basis:100%}
+}
+
+.trace-matrix .matrix-edit{font-size:13px;border:0;background:transparent;text-decoration:underline;text-underline-offset:3px}
+.trace-matrix .matrix-edit:hover{background:#e5f1eb}
+#linkDialog{width:min(540px,96vw);overflow-wrap:anywhere}
+#linkSearch{width:100%;padding:8px;border:1px solid var(--line);border-radius:7px}
+#linkOptions{margin:12px 0;max-height:42dvh;overflow:auto}
+#linkOptions label{display:flex;align-items:flex-start;gap:10px;padding:10px;margin:0;border-bottom:1px solid var(--line);cursor:pointer}
+#linkOptions label:has(:checked){background:#ecf6f1}
+#linkOptions input{accent-color:var(--green);width:16px;height:16px;flex-shrink:0}
+#linkOptions small{display:block;color:#54685f}
+#linkCount{margin-right:auto}
+
+.trace-switch{flex-wrap:wrap}
+.coverage-group{border:1px solid var(--line);border-radius:10px;overflow-wrap:anywhere}
+.coverage-group h3{margin:0;padding:12px;background:#e5f1eb;font-size:15px}
+.coverage-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border-top:1px solid var(--line)}
+.coverage-row .trace-controls{margin:0;justify-content:flex-end}
+.coverage-row small{display:block;color:#54685f;margin-top:3px}
+.coverage-row button{text-align:left;overflow-wrap:anywhere}
+.coverage-row>div:first-child button{color:var(--green);font-weight:600;padding:0;border:none;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:600px){.coverage-row{display:grid}.coverage-row .trace-controls{justify-content:flex-start}}

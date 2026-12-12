@@ -30,7 +30,66 @@ with TemporaryDirectory() as tmp, sync_playwright() as pw:
         return path
     registry()
     click('traceDemo')
-    choose('Проверить наличие')
+    click('traceCoverage')
+    page.select_option('#reqDocument',label='Пример · Остатки товаров')
+    assert page.locator('.coverage-row').count()==3
+    assert 'С требованиями 1 из 3' in page.inner_text('#traceSummary')
+    page.select_option('#coverageFilter','missing')
+    assert page.locator('.coverage-row').count()==2
+    page.fill('#reqSearch','products')
+    with export('matrixExport','coverage.csv').open(encoding='utf-8-sig',newline='') as f:
+        rows=list(csv.reader(f,delimiter=';'))
+    assert len(rows)==2 and rows[1][2]=='products' and rows[1][-1]==''
+    page.locator('.coverage-row .trace-controls button').click()
+    page.fill('#reqTitle','Хранить карточку товара')
+    page.locator('#reqForm [type=submit]').click()
+    assert page.locator('.coverage-row').count()==0
+    page.select_option('#coverageFilter','linked')
+    page.locator('.coverage-row .trace-controls button').first.click()
+    page.once('dialog',lambda dialog:dialog.accept())
+    page.locator('.trace-card').last.get_by_text('Удалить требование').click()
+    assert page.locator('.trace-card').count()==1
+    click('traceMatrix')
+    edit=page.locator('.matrix-edit')
+    edit.first.click()
+    assert page.locator('#linkOptions input:checked').count()==0
+    page.locator('#linkOptions input').first.check()
+    click('cancelLinks')
+    assert edit.first.inner_text()=='+ Привязать'
+    edit.last.click()
+    page.fill('#linkSearch','products')
+    page.locator('#linkOptions input').check()
+    page.fill('#linkSearch','records')
+    page.locator('#linkOptions input').check()
+    click('saveLinks')
+    assert page.locator('.trace-matrix td button:not(.matrix-edit)').count()==4
+    edit.last.click()
+    assert page.locator('#linkOptions input:checked').count()==3
+    for term in ['products','records']:
+        page.fill('#linkSearch',term)
+        page.locator('#linkOptions input').uncheck()
+    click('saveLinks')
+    click('traceCards')
+    page.select_option('#reqDocument',label='Пример · Остатки товаров')
+    page.fill('#reqSearch','STOCK_BALANCE')
+    assert page.locator('.trace-card').count()==1
+    assert page.locator('.trace-link').count()==2
+    page.fill('#reqSearch','Проверить наличие')
+    assert page.locator('.trace-card').count()==0
+    page.select_option('#reqDocument',label='Пример · Проверка остатка')
+    assert page.locator('.trace-card').count()==1
+    page.fill('#reqSearch','Check')
+    click('traceMatrix')
+    assert page.locator('.trace-matrix thead th').count()==2
+    assert page.locator('.trace-matrix td button:not(.matrix-edit)').inner_text()=='Проверить наличие'
+    with export('matrixExport','filtered.csv').open(encoding='utf-8-sig',newline='') as f:
+        filtered=list(csv.reader(f,delimiter=';'))
+    assert len(filtered)==2 and len(filtered[0])==4 and filtered[1][-1]=='Проверить наличие'
+    page.locator('.trace-matrix tbody th button').click()
+    assert page.input_value('#reqSearch')=='Check'
+    click('traceMatrix')
+    page.locator('.trace-matrix td button:not(.matrix-edit)').click()
+    page.locator('#registryDialog').wait_for(state='hidden')
     assert page.input_value('#label')=='Проверить наличие'
     page.get_by_label('Вид задачи').select_option('ServiceTask')
     page.fill('#label','Проверить доступное количество')
@@ -44,6 +103,17 @@ with TemporaryDirectory() as tmp, sync_playwright() as pw:
     registry()
     page.select_option('#reqFilter','broken')
     assert page.locator('.trace-broken').count()==1
+    click('traceMatrix')
+    assert 'stock' in page.inner_text('.trace-matrix .trace-broken')
+    page.select_option('#reqFilter','gap')
+    assert page.locator('.trace-matrix').count()==0
+    page.select_option('#reqDocument',label='Пример · Остатки товаров')
+    assert page.locator('.trace-matrix tbody tr').count()==1
+    edit.first.click()
+    page.locator('#linkOptions .trace-broken input').uncheck()
+    page.locator('#linkOptions input').first.check()
+    page.keyboard.press('Escape')
+    assert page.locator('.trace-matrix .trace-broken').count()==1
     click('closeRegistry')
     click('undo')
     registry()
@@ -73,7 +143,9 @@ with TemporaryDirectory() as tmp, sync_playwright() as pw:
     click('attachReq')
     click('up')
     registry()
-    choose('A1')
+    click('traceMatrix')
+    page.locator('.trace-matrix td button:not(.matrix-edit)').filter(has_text='A1').first.click()
+    page.locator('#registryDialog').wait_for(state='hidden')
     assert page.evaluate('pathIds.length')==1
     assert 'W-1' in page.inner_text('#attached')
     registry()
@@ -98,7 +170,12 @@ with TemporaryDirectory() as tmp, sync_playwright() as pw:
     path.write_text(json.dumps(old));page.locator('#file').set_input_files(path)
     page.wait_for_function('documents.length===9 && !!modeler')
     page.set_viewport_size({'width':390,'height':844});click('showLibrary');registry()
+    click('traceMatrix')
     assert page.evaluate("document.querySelector('#registryDialog').getBoundingClientRect().right<=innerWidth")
+    assert page.evaluate("()=>{const el=document.querySelector('.matrix-scroll');return el.scrollWidth>el.clientWidth && el.clientWidth<=innerWidth}")
+    edit.first.click()
+    assert page.evaluate("document.querySelector('#linkDialog').getBoundingClientRect().right<=innerWidth")
+    click('cancelLinks')
     click('closeRegistry');page.set_viewport_size({'width':1440,'height':900})
     kinds=page.locator('#notation option').evaluate_all("opts=>opts.map(o=>o.value)")
     for kind in kinds:
