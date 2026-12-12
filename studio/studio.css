@@ -89,3 +89,20 @@ dialog h2{margin:0}.trace-hint,#traceSummary,.trace-note{color:#52675f}.trace-co
 #sqlPreview{background:#f5faf7;font:14px/1.5 monospace;padding:14px;margin-bottom:12px}
 #sqlErrors{color:#8e421c;padding-left:20px}
 #sqlErrors:empty{display:none}
+
+#templateDialog{width:min(580px,96vw)}
+#templateDialog select{width:100%;margin-top:5px}
+#templates{width:100%}
+.project-summary{background:#edf6f1;border-radius:10px;padding:14px;color:var(--ink);margin:16px 0}
+.project-summary p{margin:5px 0;font-size:13px}
+#templateDialog small,#profileName{color:var(--green)}
+#tableTools{padding:10px;background:#e8f2ed;border-radius:8px;margin-bottom:8px}
+#tableTools label{margin-bottom:0}
+
+#attributeDialog{width:min(800px,96vw)}
+#attributeDialog input{padding:8px;width:100%;border:1px solid var(--line);border-radius:7px}
+.attribute-grid{overflow:auto;max-height:48dvh}
+.attribute-grid table{width:100%;min-width:610px;text-align:left;border-spacing:4px}
+.attribute-grid th{font-weight:600;color:var(--green)}
+.attribute-grid select{width:100%;min-width:118px}
+#attributeError{color:#8e421c}

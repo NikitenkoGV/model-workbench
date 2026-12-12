@@ -147,7 +147,7 @@ function createGraph(container,kind,documentData,onChange,onSelect,edgeKind,tool
     return insertLink(type,a,b,['include','extend'].includes(type)?lines[type].label:'',id);
   };
   function snapshot(){
-    return {nodes:graph.getChildVertices(parent).map(c=>({
+    return {database:isPhysical(kind)?documentData?.database||'pg':undefined,nodes:graph.getChildVertices(parent).map(c=>({
       id:c.id,type:c.notationType,label:c.value,meta:semanticValues(kind,c),code:c.code,child:c.child,x:c.geometry.x,y:c.geometry.y,w:c.geometry.width,h:c.geometry.height,color:graph.getCellStyle(c).fillColor
     })),edges:graph.getChildEdges(parent).map(c=>({id:c.id,type:c.notationType,label:c.value,meta:semanticValues(kind,c),from:c.source.id,to:c.target.id,level:c.level,points:c.geometry.points?.map(({x,y})=>({x,y}))}))};
   }
@@ -204,9 +204,21 @@ function createGraph(container,kind,documentData,onChange,onSelect,edgeKind,tool
       onSelect(cell);
     },
     clearSource:()=>{linkSource=null},
-    add(type){
+    add(type,label=shapes[type].label){
       const count=graph.getChildVertices(parent).length;
-      const c=insertNode(type,shapes[type].label,50+(count%4)*170,65+Math.floor(count/4)*100);
+      let c;
+      model.beginUpdate();
+      try{
+        if(type==='table'){
+          const existing=graph.getChildVertices(parent);
+          let x=40,y=40;
+          while(existing.some(({geometry:g})=>x<g.x+g.width+30&&x+305>g.x&&y<g.y+g.height+30&&y+195>g.y)){
+            x+=320;
+            if(x>800){x=40;y+=210}
+          }
+          c=insertNode(type,label,x,y,275,165);
+        }else c=insertNode(type,label,50+(count%4)*170,65+Math.floor(count/4)*100);
+      }finally{model.endUpdate()}
       graph.setSelectionCell(c);graph.scrollCellToVisible(c);return c;
     },
     recolor(color){graph.setCellStyles(mxConstants.STYLE_FILLCOLOR,color,graph.getSelectionCells().filter(c=>c.vertex))},

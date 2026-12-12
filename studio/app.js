@@ -75,7 +75,7 @@ function selection(cell) {
     ['bpmn:Task','bpmn:Activity','bpmn:ExclusiveGateway','bpmn:InclusiveGateway','bpmn:ComplexGateway'].some(type=>b.sourceRef.$instanceOf(type));
   $('conditionField').hidden=!conditional;
   $('condition').value=conditional?(b.conditionExpression?.body || ''):'';
-  $('fields').hidden=cell?.notationType!=='table';
+  $('editAttributes').hidden=$('fields').hidden=cell?.notationType!=='table';
   $('label').disabled=!cell;
   $('label').value=(b?b.name:cell?.value)||'';
   $('paint').disabled=!cell || (!b && !cell.vertex);
@@ -84,6 +84,7 @@ function selection(cell) {
 function checkGraph(kind,data) {
   const spec=catalog[kind];
   if(!spec||!data||!Array.isArray(data.nodes)||!Array.isArray(data.edges))throw Error('Некорректная диаграмма');
+  if(isPhysical(kind)&&data.database!=null&&(typeof data.database!=='string'||!Object.hasOwn(databaseProfiles,data.database)))throw Error('Неизвестный профиль СУБД');
   const ids=new Set(['0','1']);
   const checkId=id=>{if(typeof id!=='string'||ids.has(id)||['__proto__','constructor','prototype'].includes(id))throw Error('Некорректный ID');ids.add(id)};
   for(const n of data.nodes){
@@ -130,6 +131,7 @@ async function mount(target,nextPath=[]){
   const page=nextPath.length?pageNode(target.data,nextPath):null;
   if(target.kind==='idef0')$('kind').textContent+=' · '+(page?.code||'A-0');
   $('up').hidden=!page;
+  displayProfile(target.kind,target.data?.database||'pg');
   $('sqlOpen').hidden=target.kind!=='crow';
   $('issues').hidden=!['idef0','chen','dfd','usecase','flowchart','activity','epc'].includes(target.kind);$('issues').open=false;$('issueList').replaceChildren();
   $('palette').hidden=!!next;$('bpmnHelp').hidden=!next;selection(null);options();
@@ -143,7 +145,7 @@ async function mount(target,nextPath=[]){
     const spec=catalog[target.kind];
     $('edgeType').replaceChildren(...spec.edges.map(t=>new Option(lines[t].label,t)));
     $('shapes').replaceChildren(...spec.palette.map(type=>{
-      const b=document.createElement('button');b.textContent=shapes[type].label;b.onclick=()=>diagram.add(type);return b;
+      const b=document.createElement('button');b.textContent=shapes[type].label;b.onclick=()=>diagram.add(type,type==='table'?newTableLabel():undefined);return b;
     }));
     diagram=createGraph($('canvas'),target.kind,page?page.child:target.data,changed,selection,()=>$('edgeType').value,()=>connectMode?'connect':'select',page?.code);
     for(const event of [mxEvent.SCALE,mxEvent.SCALE_AND_TRANSLATE])diagram.graph.view.addListener(event,refreshZoom);
@@ -174,7 +176,18 @@ for(const [id,spec] of Object.entries(catalog))$('notation').add(new Option(spec
 $('documents').onchange=e=>{const target=documents.find(d=>d.id===e.target.value);enqueue(()=>mount(target))};
 function create(example){
   const k=$('notation').value;
-  const data=k==='bpmn'?(example?orderProcess():null):(example?null:{nodes:[],edges:[]});
+  let data=k==='bpmn'?(example?orderProcess():null):(example?null:{nodes:[],edges:[]});
+  if(isPhysical(k)){
+    const database=$('database').value;
+    if(example){
+      const profile=databaseProfiles[database];
+      data=templateSheet(k,[
+        ['orders','table','orders\nPK order_id: '+profile.id+'\ncreated_at: '+profile.time,70,90,{},245,120],
+        ['order_lines','table','order_lines\nPK, FK order_id: '+profile.id+'\nPK line_no: '+profile.count+'\nquantity: '+profile.count,430,90,k==='idef1x'?{identity:'dependent'}:{},260,125]
+      ],[['orders','order_lines',k==='crow'?'oneMany':'identify','содержит']]);
+    }
+    data.database=database;
+  }
   enqueue(()=>mount(doc(k,modeName(k)+(example?' · Пример':' · Новая схема'),data)));
 }
 $('example').onclick=()=>create(true);$('new').onclick=()=>create(false);
@@ -229,7 +242,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Delete')$('delete').click();
   if((e.ctrlKey||e.metaKey)&&e.code==='KeyZ'){e.preventDefault();$(e.shiftKey?'redo':'undo').click()}
 });
-setupTrace();setupWorkspace();registerNotationShapes();
+setupTrace();setupProfiles();setupTemplates();setupWorkspace();registerNotationShapes();
 enqueue(async()=>{
   let remembered;
   try{remembered=JSON.parse(localStorage.getItem(dbKey))}catch{}

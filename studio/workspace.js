@@ -83,6 +83,7 @@ function tableFields(cell){
     $('columnKey').value=field.key;
     $('columnName').value=field.name;
     $('columnType').value=field.type;
+    $('columnType').dataset.manual='';
     $('columnAdd').textContent=existing?'Применить изменения':'Добавить поле';
     $('columnRemove').hidden=!existing;
   };
@@ -100,6 +101,9 @@ function editTable(remove=false){
     const line=(key?key+' ':'')+name+': '+type;
     if(index==='')rows.push(line);else rows[Number(index)+1]=line;
   }
+  writeTable(cell,rows);
+}
+function writeTable(cell,rows){
   const m=diagram.graph.getModel();m.beginUpdate();
   try{
     m.setValue(cell,rows.join('\n'));
@@ -142,9 +146,6 @@ function setupWorkspace(){
   });
   $('findElement').oninput=refreshFinder;
   $('elementList').onchange=e=>revealElement(e.target.value);
-  for(const name of ['bigint','integer','smallint','numeric(12,2)','varchar(255)','text','boolean','date','timestamp','uuid','jsonb']){
-    $('sqlTypes').append(new Option(name,name));
-  }
   $('grid').onchange=e=>diagram.graph.setGridEnabled(e.target.checked);
   $('align').onclick=()=>{
     const g=diagram.graph;g.alignCells($('alignment').value,g.getSelectionCells().filter(c=>c.vertex));

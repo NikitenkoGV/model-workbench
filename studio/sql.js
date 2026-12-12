@@ -16,7 +16,23 @@ function postgresType(raw){
   return null;
 }
 
+function physicalType(raw,database){
+  if(database==='pg')return postgresType(raw);
+  const type=raw.trim().toLowerCase().replace(/,\s*/g,',');
+  if(databaseTypes(databaseProfiles[database]).includes(type))return type;
+  const length=/^(varchar2?|nvarchar|char)\(([1-9]\d{0,3})\)$/.exec(type);
+  if(length){
+    const allowed=database==='oracle'?['varchar2','char']:database==='mssql'?['nvarchar','varchar','char']:['varchar','char'];
+    const limit=length[1]==='char'?254:database==='ingres'?255:4000;
+    if(allowed.includes(length[1])&&Number(length[2])<=limit)return type;
+  }
+  const decimal=/^(decimal|number)\(([1-9]\d?)(?:,(\d{1,2}))?\)$/.exec(type);
+  if(decimal&&decimal[1]===(database==='oracle'?'number':'decimal')&&Number(decimal[2])<=31&&Number(decimal[3]||0)<=Number(decimal[2]))return type;
+  return null;
+}
+
 function prepareSql(data){
+  const database=data.database||'pg';
   const errors=[];
   const names=new Set();
   const tables=new Map();
@@ -36,8 +52,8 @@ function prepareSql(data){
       if(!validName(field.name))errors.push(name+' — укажите имя поля до 63 байт.');
       if(seen.has(field.name))errors.push(name+' — повторяется поле «'+field.name+'».');
       seen.add(field.name);
-      field.type=postgresType(field.type);
-      if(!field.type)errors.push(name+'.'+field.name+' — укажите поддерживаемый тип, например bigint или text.');
+      field.type=physicalType(field.type,database);
+      if(!field.type)errors.push(name+'.'+field.name+' — укажите поддерживаемый тип из списка '+databaseProfiles[database].name+'.');
     }
     const pk=columns.filter(field=>field.key.includes('PK'));
     const fk=columns.filter(field=>field.key.includes('FK'));
@@ -66,7 +82,7 @@ function prepareSql(data){
       relations.push({name,choices,unique:single(sourceRange)&&single(targetRange)});
     }
   }
-  return {tables,relations,errors};
+  return {tables,relations,errors,database};
 }
 
 function generateSql(model){
@@ -74,7 +90,11 @@ function generateSql(model){
   const required=new Set(),used=new Set();
   const constraints=[];
   const references=new Set();
-  const quote=name=>'"'+name.replaceAll('"','""')+'"';
+  function quote(name){
+    if(model.database==='mysql')return '`'+name.replaceAll('`','``')+'`';
+    if(model.database==='mssql')return '['+name.replaceAll(']',']]')+']';
+    return '"'+name.replaceAll('"','""')+'"';
+  }
   const names=fields=>fields.map(field=>quote(field.name)).join(', ');
   for(const relation of model.relations){
     const choice=relation.selected;
@@ -98,7 +118,8 @@ function generateSql(model){
     }
     references.add(reference);
     const alter='ALTER TABLE '+quote(child.name)+' ADD ';
-    if(relation.unique)constraints.push(alter+'UNIQUE ('+names(columns)+');');
+    const isPrimary=columns.length===child.pk.length&&columns.every(field=>child.pk.includes(field));
+    if(relation.unique&&!isPrimary)constraints.push(alter+'UNIQUE ('+names(columns)+');');
     constraints.push(alter+'FOREIGN KEY ('+names(columns)+') REFERENCES '+quote(parent.name)+' ('+names(parent.pk)+');');
   }
   const statements=[];
@@ -110,12 +131,20 @@ function generateSql(model){
     if(table.pk.length)definitions.push('PRIMARY KEY ('+names(table.pk)+')');
     statements.push('CREATE TABLE '+quote(table.name)+' (\n  '+definitions.join(',\n  ')+'\n);');
   }
-  const sql=errors.length?'':['BEGIN;',...statements,...constraints,'COMMIT;'].join('\n\n')+'\n';
+  const script=[...statements,...constraints];
+  if(model.database==='pg'){
+    script.unshift('BEGIN;');
+    script.push('COMMIT;');
+  }
+  const sql=errors.length?'':script.join('\n\n')+'\n';
   return {errors,sql};
 }
 
 function openSql(){
   const model=prepareSql(current.data);
+  const name=databaseProfiles[model.database].name;
+  $('sqlTitle').textContent='Схема '+name;
+  $('sqlPreview').setAttribute('aria-label','Скрипт '+name);
   const options=$('sqlOptions');
   options.replaceChildren();
   function preview(){
