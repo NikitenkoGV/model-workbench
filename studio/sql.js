@@ -1,0 +1,171 @@
+'use strict';
+
+function parseTableField(line){
+  const match=/^(?:(PK, FK|PK|FK)\s+)?([^:]*?)(?:\s*:\s*(.*))?$/.exec(line.trim());
+  return {key:match?.[1]||'',name:match?.[2].trim()||'',type:match?.[3]?.trim()||''};
+}
+
+function postgresType(raw){
+  const type=raw.toLowerCase().replace(/\s+/g,' ');
+  if(type==='int')return 'integer';
+  if(/^(bigint|integer|smallint|numeric|decimal|real|double precision|varchar|text|boolean|date|timestamp|timestamp with time zone|timestamptz|time|uuid|jsonb?|bytea)$/.test(type))return type;
+  const length=/^(?:varchar|char)\(([1-9]\d{0,7})\)$/.exec(type);
+  if(length&&Number(length[1])<=10485760)return type;
+  const number=/^(numeric|decimal)\(([1-9]\d{0,3})(?:,\s*(\d{1,4}))?\)$/.exec(type);
+  if(number&&Number(number[2])<=1000&&Number(number[3]||0)<=Number(number[2]))return type.replace(/,\s*/,',');
+  return null;
+}
+
+function prepareSql(data){
+  const errors=[];
+  const names=new Set();
+  const tables=new Map();
+  const relations=[];
+  function validName(name){
+    return name&&!name.includes('\0')&&new TextEncoder().encode(name).length<=63;
+  }
+  for(const node of data.nodes){
+    const [title,...lines]=node.label.split('\n');
+    const name=title.trim();
+    if(!validName(name))errors.push('Укажите имя таблицы до 63 байт. ID '+node.id);
+    if(names.has(name))errors.push('Повторяется таблица «'+name+'».');
+    names.add(name);
+    const columns=lines.filter(line=>line.trim()).map(parseTableField);
+    const seen=new Set();
+    for(const field of columns){
+      if(!validName(field.name))errors.push(name+' — укажите имя поля до 63 байт.');
+      if(seen.has(field.name))errors.push(name+' — повторяется поле «'+field.name+'».');
+      seen.add(field.name);
+      field.type=postgresType(field.type);
+      if(!field.type)errors.push(name+'.'+field.name+' — укажите поддерживаемый тип, например bigint или text.');
+    }
+    const pk=columns.filter(field=>field.key.includes('PK'));
+    const fk=columns.filter(field=>field.key.includes('FK'));
+    if(!columns.length)errors.push(name+' — добавьте поля.');
+    tables.set(node.id,{name,columns,pk,fk});
+  }
+  if(!tables.size)errors.push('Добавьте таблицу на диаграмму.');
+  for(const edge of data.edges){
+    const from=tables.get(edge.from),to=tables.get(edge.to);
+    const {sourceRange,targetRange}=edge.meta;
+    const single=range=>range==='one'||range==='zeroOne';
+    const choices=[];
+    function candidate(parent,child,range){
+      if(!single(range)||!parent.pk.length)return;
+      const fields=parent.pk.map(key=>child.fk.filter(field=>field.type===key.type));
+      if(fields.every(options=>options.length))choices.push({parent,child,fields,required:range==='one'});
+    }
+    candidate(from,to,sourceRange);
+    if(from!==to||!choices.length)candidate(to,from,targetRange);
+    const name=from.name+' ↔ '+to.name+(edge.label?' · '+edge.label:'');
+    if(!single(sourceRange)&&!single(targetRange)){
+      errors.push(name+' — для связи многие ко многим добавьте промежуточную таблицу.');
+    }else if(!choices.length){
+      errors.push(name+' — проверьте PK родителя и отметки FK у полей того же типа в дочерней таблице.');
+    }else{
+      relations.push({name,choices,unique:single(sourceRange)&&single(targetRange)});
+    }
+  }
+  return {tables,relations,errors};
+}
+
+function generateSql(model){
+  const errors=[...model.errors];
+  const required=new Set(),used=new Set();
+  const constraints=[];
+  const references=new Set();
+  const quote=name=>'"'+name.replaceAll('"','""')+'"';
+  const names=fields=>fields.map(field=>quote(field.name)).join(', ');
+  for(const relation of model.relations){
+    const choice=relation.selected;
+    if(!choice||choice.columns.some(field=>!field)){
+      errors.push(relation.name+' — выберите поля внешнего ключа.');
+      continue;
+    }
+    const {parent,child,columns}=choice;
+    if(new Set(columns).size!==columns.length){
+      errors.push(relation.name+' — выберите разные поля для частей ключа.');
+      continue;
+    }
+    for(const field of columns){
+      used.add(field);
+      if(choice.required)required.add(field);
+    }
+    const reference=JSON.stringify([child.name,parent.name,columns.map(field=>field.name)]);
+    if(references.has(reference)){
+      errors.push(relation.name+' — это сопоставление уже используется другой связью.');
+      continue;
+    }
+    references.add(reference);
+    const alter='ALTER TABLE '+quote(child.name)+' ADD ';
+    if(relation.unique)constraints.push(alter+'UNIQUE ('+names(columns)+');');
+    constraints.push(alter+'FOREIGN KEY ('+names(columns)+') REFERENCES '+quote(parent.name)+' ('+names(parent.pk)+');');
+  }
+  const statements=[];
+  for(const table of model.tables.values()){
+    for(const field of table.fk){
+      if(!used.has(field))errors.push(table.name+'.'+field.name+' — поле FK не сопоставлено со связью.');
+    }
+    const definitions=table.columns.map(field=>quote(field.name)+' '+field.type+(required.has(field)?' NOT NULL':''));
+    if(table.pk.length)definitions.push('PRIMARY KEY ('+names(table.pk)+')');
+    statements.push('CREATE TABLE '+quote(table.name)+' (\n  '+definitions.join(',\n  ')+'\n);');
+  }
+  const sql=errors.length?'':['BEGIN;',...statements,...constraints,'COMMIT;'].join('\n\n')+'\n';
+  return {errors,sql};
+}
+
+function openSql(){
+  const model=prepareSql(current.data);
+  const options=$('sqlOptions');
+  options.replaceChildren();
+  function preview(){
+    const {errors,sql}=generateSql(model);
+    $('sqlErrors').replaceChildren(...errors.map(message=>traceElement('li',message)));
+    $('sqlPreview').value=sql;
+    $('sqlPreview').hidden=!sql;
+    $('sqlSave').disabled=!sql;
+  }
+  for(const relation of model.relations){
+    const group=traceElement('fieldset','');
+    group.append(traceElement('legend',relation.name));
+    const mappings=traceElement('div','');
+    function selectParent(choice){
+      relation.selected=choice;
+      mappings.replaceChildren();
+      if(choice){
+        choice.columns=[];
+        choice.parent.pk.forEach((key,i)=>{
+          const label=traceElement('label',choice.parent.name+'.'+key.name+' ← '+choice.child.name);
+          const select=traceElement('select','');
+          select.add(new Option('Выберите поле FK',''));
+          const fields=choice.fields[i];
+          for(const field of fields)select.add(new Option(field.name,field.name));
+          select.value=fields.some(field=>field.name===key.name)?key.name:'';
+          choice.columns[i]=fields.find(field=>field.name===select.value);
+          select.onchange=()=>{
+            choice.columns[i]=fields.find(field=>field.name===select.value);
+            preview();
+          };
+          label.append(select);
+          mappings.append(label);
+        });
+      }
+    }
+    if(relation.choices.length>1){
+      const direction=traceElement('select','');
+      direction.setAttribute('aria-label','Родительская таблица для '+relation.name);
+      direction.add(new Option('Выберите родительскую таблицу',''));
+      relation.choices.forEach((choice,i)=>direction.add(new Option(choice.parent.name,String(i))));
+      direction.onchange=()=>{
+        selectParent(relation.choices[direction.value]);
+        preview();
+      };
+      group.append(direction);
+    }else selectParent(relation.choices[0]);
+    group.append(mappings);
+    options.append(group);
+  }
+  preview();
+  $('sqlSave').onclick=()=>download(current.name+'.sql',$('sqlPreview').value,'application/sql;charset=utf-8');
+  $('sqlDialog').showModal();
+}

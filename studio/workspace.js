@@ -79,8 +79,10 @@ function tableFields(cell){
   $('columnRow').onchange=()=>{
     const index=$('columnRow').value,existing=index!=='';
     const raw=existing?rows[Number(index)]:'';
-    const match=/^(?:(PK, FK|PK|FK)\s+)?([^:]*?)(?:\s*:\s*(.*))?$/.exec(raw);
-    $('columnKey').value=match?.[1]||'';$('columnName').value=(match?.[2]||'').trim();$('columnType').value=match?.[3]||'';
+    const field=parseTableField(raw);
+    $('columnKey').value=field.key;
+    $('columnName').value=field.name;
+    $('columnType').value=field.type;
     $('columnAdd').textContent=existing?'Применить изменения':'Добавить поле';
     $('columnRemove').hidden=!existing;
   };

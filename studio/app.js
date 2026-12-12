@@ -130,6 +130,7 @@ async function mount(target,nextPath=[]){
   const page=nextPath.length?pageNode(target.data,nextPath):null;
   if(target.kind==='idef0')$('kind').textContent+=' · '+(page?.code||'A-0');
   $('up').hidden=!page;
+  $('sqlOpen').hidden=target.kind!=='crow';
   $('issues').hidden=!['idef0','chen','dfd','usecase','flowchart','activity','epc'].includes(target.kind);$('issues').open=false;$('issueList').replaceChildren();
   $('palette').hidden=!!next;$('bpmnHelp').hidden=!next;selection(null);options();
   if(next){
@@ -203,6 +204,11 @@ for(const [id,factor] of [['more',1.2],['less',1/1.2]])$(id).onclick=()=>{
   else diagram.graph.zoom(factor);refreshZoom();
 };
 $('save').onclick=()=>enqueue(async()=>{await flush();const b=current.kind==='bpmn';download(current.name+(b?'.bpmn':'.mwb.json'),b?current.data:JSON.stringify({format:'MWB/1',kind:current.kind,name:current.name,data:current.data},null,2),b?'application/xml':'application/json')});
+$('sqlClose').onclick=()=>$('sqlDialog').close();
+$('sqlOpen').onclick=()=>enqueue(async()=>{
+  await flush();
+  if(current.kind==='crow')openSql();
+});
 $('svg').onclick=()=>enqueue(async()=>{await flush();download(current.name+'.svg',modeler?(await modeler.saveSVG()).svg:diagram.exportSVG(),'image/svg+xml')});
 $('open').onclick=()=>$('file').click();
 $('file').onchange=e=>{
