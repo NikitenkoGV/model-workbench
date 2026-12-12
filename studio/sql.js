@@ -58,7 +58,12 @@ function prepareSql(data){
     const pk=columns.filter(field=>field.key.includes('PK'));
     const fk=columns.filter(field=>field.key.includes('FK'));
     if(!columns.length)errors.push(name+' — добавьте поля.');
-    tables.set(node.id,{name,columns,pk,fk});
+    const unique=node.constraints?.unique||[];
+    const required=node.constraints?.required||[];
+    for(const field of [...required,...unique.flat()]){
+      if(!seen.has(field))errors.push(name+' — в ограничении осталось удалённое поле '+field+'. Проверьте атрибуты.');
+    }
+    tables.set(node.id,{name,columns,pk,fk,unique,required});
   }
   if(!tables.size)errors.push('Добавьте таблицу на диаграмму.');
   for(const edge of data.edges){
@@ -69,7 +74,7 @@ function prepareSql(data){
     function candidate(parent,child,range){
       if(!single(range)||!parent.pk.length)return;
       const fields=parent.pk.map(key=>child.fk.filter(field=>field.type===key.type));
-      if(fields.every(options=>options.length))choices.push({parent,child,fields,required:range==='one'});
+      if(fields.every(options=>options.length))choices.push({parent,child,fields,required:range==='one',mapping:parent===from?edge.mapping:null});
     }
     candidate(from,to,sourceRange);
     if(from!==to||!choices.length)candidate(to,from,targetRange);
@@ -119,7 +124,8 @@ function generateSql(model){
     references.add(reference);
     const alter='ALTER TABLE '+quote(child.name)+' ADD ';
     const isPrimary=columns.length===child.pk.length&&columns.every(field=>child.pk.includes(field));
-    if(relation.unique&&!isPrimary)constraints.push(alter+'UNIQUE ('+names(columns)+');');
+    const alreadyUnique=child.unique.some(key=>key.length===columns.length&&columns.every(field=>key.includes(field.name)));
+    if(relation.unique&&!isPrimary&&!alreadyUnique)constraints.push(alter+'UNIQUE ('+names(columns)+');');
     constraints.push(alter+'FOREIGN KEY ('+names(columns)+') REFERENCES '+quote(parent.name)+' ('+names(parent.pk)+');');
   }
   const statements=[];
@@ -127,8 +133,9 @@ function generateSql(model){
     for(const field of table.fk){
       if(!used.has(field))errors.push(table.name+'.'+field.name+' — поле FK не сопоставлено со связью.');
     }
-    const definitions=table.columns.map(field=>quote(field.name)+' '+field.type+(required.has(field)?' NOT NULL':''));
+    const definitions=table.columns.map(field=>quote(field.name)+' '+field.type+(required.has(field)||table.required.includes(field.name)?' NOT NULL':''));
     if(table.pk.length)definitions.push('PRIMARY KEY ('+names(table.pk)+')');
+    for(const key of table.unique)definitions.push('UNIQUE ('+key.map(quote).join(', ')+')');
     statements.push('CREATE TABLE '+quote(table.name)+' (\n  '+definitions.join(',\n  ')+'\n);');
   }
   const script=[...statements,...constraints];
@@ -169,7 +176,8 @@ function openSql(){
           select.add(new Option('Выберите поле FK',''));
           const fields=choice.fields[i];
           for(const field of fields)select.add(new Option(field.name,field.name));
-          select.value=fields.some(field=>field.name===key.name)?key.name:'';
+          const suggested=choice.mapping?.[i]??key.name;
+          select.value=fields.some(field=>field.name===suggested)?suggested:'';
           choice.columns[i]=fields.find(field=>field.name===select.value);
           select.onchange=()=>{
             choice.columns[i]=fields.find(field=>field.name===select.value);
@@ -190,6 +198,11 @@ function openSql(){
         preview();
       };
       group.append(direction);
+      const mapped=relation.choices.findIndex(choice=>choice.mapping);
+      if(mapped>=0){
+        direction.value=String(mapped);
+        selectParent(relation.choices[mapped]);
+      }
     }else selectParent(relation.choices[0]);
     group.append(mappings);
     options.append(group);

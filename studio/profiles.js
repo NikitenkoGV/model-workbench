@@ -97,9 +97,25 @@ function openAttributes(){
   $('attributeTitle').textContent='Атрибуты · '+profile.name;
   $('entityName').value=title;
   body.replaceChildren();
+  const rules=$('importedRules');
+  rules.replaceChildren();
+  const retained=[];
+  function addRule(kind,names){
+    const row=traceElement('label',kind+' ('+names.join(', ')+')');
+    const check=document.createElement('input');
+    check.type='checkbox';
+    check.checked=true;
+    row.prepend(check);
+    rules.append(row);
+    retained.push({kind,names,check});
+  }
+  for(const name of cell.constraints?.required||[])addRule('NOT NULL',[name]);
+  for(const names of cell.constraints?.unique||[])addRule('UNIQUE',names);
+  if(retained.length)rules.prepend(traceElement('strong','Ограничения из SQL'));
 
   function appendField(field){
     const row=body.insertRow();
+    row.dataset.original=field.name;
     const key=$('columnKey').cloneNode(true);
     key.removeAttribute('id');
     key.setAttribute('aria-label','Ключ');
@@ -179,7 +195,19 @@ function openAttributes(){
       result.push((key?key+' ':'')+attribute+': '+type);
     }
     if(!used.size){error.textContent='Добавьте хотя бы одно поле.';return}
-    writeTable(cell,result);
+    const renamed=new Map([...body.rows].map(row=>[row.dataset.original,row.querySelector('input').value.trim()]));
+    const constraints={required:[],unique:[]};
+    for(const {kind,names,check} of retained){
+      if(!check.checked)continue;
+      const updated=names.map(field=>renamed.get(field)||field);
+      if(updated.some(field=>!used.has(field))){
+        error.textContent='Снимите отметку с ограничения для удалённого поля или восстановите его.';
+        return;
+      }
+      if(kind==='UNIQUE')constraints.unique.push(updated);
+      else constraints.required.push(updated[0]);
+    }
+    writeTable(cell,result,retained.length?constraints:undefined);
     $('attributeDialog').close();
   };
   $('attributeDialog').showModal();

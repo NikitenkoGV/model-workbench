@@ -106,3 +106,17 @@ dialog h2{margin:0}.trace-hint,#traceSummary,.trace-note{color:#52675f}.trace-co
 .attribute-grid th{font-weight:600;color:var(--green)}
 .attribute-grid select{width:100%;min-width:118px}
 #attributeError{color:#8e421c}
+
+#openImport{width:100%;margin-top:6px}
+#importDialog,#searchDialog{width:min(720px,96vw)}
+.import-fields{display:grid;grid-template-columns:1fr 2fr;gap:12px}
+.import-fields input,.import-fields select,#projectQuery{display:block;width:100%;min-width:0;margin-top:6px;padding:8px;border:1px solid var(--line);border-radius:7px}
+#importSource{background:#f5faf7;font:14px/1.5 monospace;padding:12px}
+#importSummary{overflow-wrap:anywhere}
+#projectQuery{margin-top:15px}
+#projectResults{display:grid;gap:4px;max-height:53dvh;overflow:auto;padding:5px}
+#projectResults button{text-align:left;overflow-wrap:anywhere}
+#projectResults small{display:block;color:#54685f}
+@media(max-width:600px){.import-fields{grid-template-columns:1fr;gap:0}}
+
+#importedRules input{width:auto;margin-right:8px;accent-color:var(--green)}

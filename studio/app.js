@@ -85,10 +85,13 @@ function checkGraph(kind,data) {
   const spec=catalog[kind];
   if(!spec||!data||!Array.isArray(data.nodes)||!Array.isArray(data.edges))throw Error('Некорректная диаграмма');
   if(isPhysical(kind)&&data.database!=null&&(typeof data.database!=='string'||!Object.hasOwn(databaseProfiles,data.database)))throw Error('Неизвестный профиль СУБД');
+  const names=value=>Array.isArray(value)&&value.every(name=>typeof name==='string'&&name.length>0);
   const ids=new Set(['0','1']);
   const checkId=id=>{if(typeof id!=='string'||ids.has(id)||['__proto__','constructor','prototype'].includes(id))throw Error('Некорректный ID');ids.add(id)};
   for(const n of data.nodes){
     checkId(n.id);
+    if(n.constraints!=null&&(!names(n.constraints.required)||!Array.isArray(n.constraints.unique)||
+       !n.constraints.unique.every(key=>names(key)&&key.length)))throw Error('Некорректные ограничения таблицы');
     if(!spec.palette.includes(n.type)||typeof n.label!=='string'||![n.x,n.y,n.w,n.h].every(Number.isFinite)||n.w<=0||n.h<=0 ||
        (n.color!=null && !/^(#[a-f0-9]{6}|none)$/i.test(n.color)))throw Error('Некорректная фигура');
   }
@@ -102,6 +105,7 @@ function checkGraph(kind,data) {
   const vertices=new Set(data.nodes.map(n=>n.id));
   for(const e of data.edges){
     checkId(e.id);
+    if(e.mapping!=null&&!names(e.mapping))throw Error('Некорректные поля внешнего ключа');
     if(!spec.edges.includes(e.type)||!vertices.has(e.from)||!vertices.has(e.to)||typeof e.label!=='string'||
        (e.level!=null && !Number.isFinite(e.level))||
        (e.points!=null && (!Array.isArray(e.points)||!e.points.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)))))throw Error('Некорректная связь');
@@ -228,6 +232,7 @@ $('file').onchange=e=>{
   const file=e.target.files[0];e.target.value='';if(!file)return;
   enqueue(async()=>{
     const raw=await file.text();
+    if(/\.sql$/i.test(file.name)){showImportSql(raw,file.name.slice(0,-4));return}
     if(raw.trimStart().startsWith('<'))await mount(doc('bpmn',file.name.replace(/\.(bpmn|xml)$/i,''),raw));
     else{
       const data=JSON.parse(raw);
@@ -242,7 +247,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Delete')$('delete').click();
   if((e.ctrlKey||e.metaKey)&&e.code==='KeyZ'){e.preventDefault();$(e.shiftKey?'redo':'undo').click()}
 });
-setupTrace();setupProfiles();setupTemplates();setupWorkspace();registerNotationShapes();
+setupTrace();setupProfiles();setupSqlImport();setupTemplates();setupWorkspace();registerNotationShapes();
 enqueue(async()=>{
   let remembered;
   try{remembered=JSON.parse(localStorage.getItem(dbKey))}catch{}

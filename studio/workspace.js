@@ -103,9 +103,16 @@ function editTable(remove=false){
   }
   writeTable(cell,rows);
 }
-function writeTable(cell,rows){
+function writeTable(cell,rows,constraints=cell.constraints){
   const m=diagram.graph.getModel();m.beginUpdate();
   try{
+    if(constraints!==cell.constraints){
+      m.execute({previous:constraints,execute(){
+        const old=cell.constraints;
+        cell.constraints=this.previous;
+        this.previous=old;
+      }});
+    }
     m.setValue(cell,rows.join('\n'));
     const box=cell.geometry.clone();box.height=Math.max(box.height,24+rows.length*20);m.setGeometry(cell,box);
   }finally{m.endUpdate()}
@@ -139,6 +146,15 @@ async function importWorkspace(data){
   requirements.push(...incoming);options();persist();
 }
 function setupWorkspace(){
+  $('searchProject').onclick=openProjectSearch;
+  $('closeSearch').onclick=()=>$('searchDialog').close();
+  document.addEventListener('keydown',event=>{
+    if((event.ctrlKey||event.metaKey)&&event.code==='KeyK'&&!document.querySelector('dialog[open]')){
+      event.preventDefault();
+      openProjectSearch();
+    }
+  });
+
   $('archive').onclick=()=>enqueue(async()=>{
     await flush();
     download('Model-Workbench.mwb-project.json',JSON.stringify({format:'MWB-PROJECT/2',active:documents.indexOf(current),
@@ -190,4 +206,72 @@ function relatedItems(cell){
     b.textContent=role+' → '+(peer.businessObject?.name||peer.value||typeName(peer)).split('\n')[0];
     b.title=peer.id;b.onclick=()=>revealElement(peer.id);area.append(b);
   }
+}
+
+function openProjectSearch(){
+  enqueue(async()=>{
+    await flush();
+    const results=[];
+    function add(label,context,keywords,go){
+      results.push({label,context,search:[label,context,...keywords].join(' ').toLocaleLowerCase(),go});
+    }
+    for(const d of documents){
+      add(d.name,modeName(d.kind),[],()=>{
+        document.body.classList.remove('library-open','inspector-open');
+        if(d!==current||pathIds.length)enqueue(()=>mount(d));
+      });
+    }
+    for(const rule of requirements){
+      add(rule.code+' · '+rule.title,'Требование · '+rule.state,[rule.acceptance],()=>openRegistry(rule.id));
+    }
+    for(const d of documents){
+      visitTraceElements(d,(link,label,type)=>{
+        add(label,d.name+' · '+type,[link.elementId],()=>jumpTrace(link));
+      });
+      if(isPhysical(d.kind)){
+        for(const table of d.data.nodes){
+          const [name,...lines]=table.label.split('\n');
+          for(const [index,line] of lines.entries()){
+            if(!line.trim())continue;
+            const field=parseTableField(line);
+            const link={docId:d.id,path:[],elementId:table.id};
+            add(name+'.'+field.name,d.name+' · '+field.type,[field.key],()=>jumpTrace(link,index));
+          }
+        }
+      }
+    }
+    const input=$('projectQuery'),list=$('projectResults');
+    input.value='';
+    let limit=40;
+    function render(){
+      const words=input.value.toLocaleLowerCase().trim().split(/\s+/);
+      const found=results.filter(item=>words.every(word=>item.search.includes(word)));
+      $('projectCount').textContent='Найдено '+found.length;
+      list.replaceChildren();
+      for(const item of found.slice(0,limit)){
+        const button=traceButton(item.label,()=>{
+          $('searchDialog').close();
+          item.go();
+        });
+        button.append(traceElement('small',item.context));
+        list.append(button);
+      }
+      if(found.length>limit)list.append(traceButton('Показать ещё',()=>{limit+=40;render()}));
+    }
+    input.oninput=()=>{limit=40;render()};
+    input.onkeydown=event=>{
+      if(event.key==='Enter')list.firstElementChild?.click();
+      if(event.key==='ArrowDown'){event.preventDefault();list.firstElementChild?.focus()}
+    };
+    list.onkeydown=event=>{
+      if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+        event.preventDefault();
+        if(event.key==='ArrowDown')event.target.nextElementSibling?.focus();
+        else (event.target.previousElementSibling||input).focus();
+      }
+    };
+    render();
+    $('searchDialog').showModal();
+    input.focus();
+  });
 }
