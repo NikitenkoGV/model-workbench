@@ -10,6 +10,6 @@ out.parent.mkdir(exist_ok=True)
 with ZipFile(out, 'w', compression=ZIP_DEFLATED) as archive:
     for source in sorted(dist.rglob('*')):
         if source.is_file() and (source.relative_to(dist).parts[0]=='vendor' or
-                source.parent==dist and (source.suffix in ('.js','.css','.html') or source.name in ('start.py','deploy.py'))):
+                source.parent==dist and (source.suffix in ('.js','.css','.html') or source.name in ('start.py','deploy.py','migration.py'))):
             archive.write(source, source.relative_to(dist))
 print(out)

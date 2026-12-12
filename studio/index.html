@@ -88,7 +88,14 @@
     <p>Откройте PowerShell в распакованной папке. Выполните команды ниже. Передайте параметры через MWB_DSN или введите в консоли при запуске. Для PostgreSQL, MySQL и ClickHouse появятся отдельные вопросы о сервере, порте и учётной записи. Для SQLite и DuckDB по умолчанию используется файл в текущей папке.</p>
     <pre id="dbInstructions"></pre>
     <p>В открывшемся редакторе загрузите сохранённую схему. Для отдельного скрипта используйте py deploy_ИМЯ.py для проверки и добавьте --apply для создания с подтверждением.</p></details>
-    <div class="db-actions"><button id="dbTest">Проверить подключение</button><output role="status" id="dbStatus"></output></div>
+    <div class="db-actions"><button id="dbTest">Проверить подключение</button><button id="dbCompare" hidden>Сравнить с базой</button><output role="status" id="dbStatus"></output></div>
+    <section hidden id="dbDiff">
+      <h3 id="diffTitle"></h3>
+      <textarea readonly id="diffSql" rows="6" aria-label="Команды миграции" spellcheck="false"></textarea>
+      <button id="diffDownload">Скачать миграцию SQL</button>
+      <details id="diffReview"><summary id="diffCount"></summary><ul id="diffNotes"></ul></details>
+      <p>Проверьте возможные переименования. Новое поле будет пустым. Удаление, перенос данных и изменение существующих ключей не выполняются.</p>
+    </section>
     <label id="dbConfirmRow" hidden><input type="checkbox" id="dbConfirm"><span id="dbConsent"></span></label>
     <button class="primary" hidden id="dbApply">Выполнить команды</button>
   </section>

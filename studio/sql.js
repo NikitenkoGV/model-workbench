@@ -97,9 +97,11 @@ function generateSql(model){
   const dialect=dialectOf(model.database);
   const inline=databaseProfiles[model.database].inline;
   const constraints=[];
+  const schema=new Map();
   const embedded=new Map();
   const parents=new Map();
   for(const table of model.tables.values()){
+    schema.set(table,{name:table.name,primary:table.pk.map(f=>f.name),unique:[...table.unique],foreign:[]});
     embedded.set(table,[]);
     parents.set(table,new Set());
   }
@@ -138,7 +140,11 @@ function generateSql(model){
     if(inline&&child!==parent)parents.get(child).add(parent);
     const isPrimary=columns.length===child.pk.length&&columns.every(field=>child.pk.includes(field));
     const alreadyUnique=child.unique.some(key=>key.length===columns.length&&columns.every(field=>key.includes(field.name)));
-    if(relation.unique&&!isPrimary&&!alreadyUnique)addConstraint('UNIQUE ('+names(columns)+')');
+    if(relation.unique&&!isPrimary&&!alreadyUnique){
+      addConstraint('UNIQUE ('+names(columns)+')');
+      schema.get(child).unique.push(columns.map(f=>f.name));
+    }
+    schema.get(child).foreign.push([columns.map(f=>f.name),parent.name,parent.pk.map(f=>f.name)]);
     addConstraint('FOREIGN KEY ('+names(columns)+') REFERENCES '+quote(parent.name)+' ('+names(parent.pk)+')');
   }
   const statements=[];
@@ -161,6 +167,7 @@ function generateSql(model){
     for(const field of table.fk){
       if(!used.has(field))errors.push(table.name+'.'+field.name+' — поле FK не сопоставлено со связью.');
     }
+    schema.get(table).columns=table.columns.map(f=>[f.name,f.type,required.has(f)||table.required.includes(f.name)]);
     const definitions=table.columns.map(field=>quote(field.name)+' '+field.type+(required.has(field)||table.required.includes(field.name)?' NOT NULL':''));
     if(table.pk.length)definitions.push('PRIMARY KEY ('+names(table.pk)+')');
     for(const key of table.unique)definitions.push('UNIQUE ('+key.map(quote).join(', ')+')');
@@ -173,7 +180,7 @@ function generateSql(model){
     script.push('COMMIT;');
   }
   const sql=errors.length?'':script.join('\n\n')+'\n';
-  return {errors,sql,commands:[...statements,...constraints].map(s=>s.slice(0,-1))};
+  return {errors,sql,schema:ordered.map(t=>schema.get(t)),commands:[...statements,...constraints].map(s=>s.slice(0,-1))};
 }
 
 function openSql(){
@@ -192,8 +199,8 @@ function openSql(){
   const options=$('sqlOptions');
   options.replaceChildren();
   function preview(){
-    const {errors,sql,commands}=generateSql(model);
-    setupDeployment(sql?connectionPlan(model.database,commands):null);
+    const {errors,sql,commands,schema}=generateSql(model);
+    setupDeployment(sql?{...connectionPlan(model.database,commands),schema}:null);
     $('sqlErrors').replaceChildren(...errors.map(message=>traceElement('li',message)));
     $('sqlPreview').value=sql;
     $('sqlPreview').hidden=!sql;

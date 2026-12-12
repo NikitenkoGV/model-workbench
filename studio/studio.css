@@ -154,3 +154,8 @@ dialog h2{margin:0}.trace-hint,#traceSummary,.trace-note{color:#52675f}.trace-co
 #dbConfirm{width:auto}
 #dbApply{margin-top:12px}
 #sqlPreview{height:clamp(150px,30vh,380px)}
+#dbDiff{margin:14px 0;padding:14px;background:white;border-radius:10px;border:1px solid #cfe1dd}
+#diffSql{font:13px/1.5 monospace;padding:10px;width:100%;margin:12px 0}
+#diffReview{margin-top:12px}
+#diffNotes{max-height:160px;overflow:auto;padding-left:22px}
+#dbDiff p{font-size:13px;color:#51655f;margin-bottom:0}

@@ -153,11 +153,16 @@ function setupDeployment(plan){
   panel.hidden=!plan;
   if(!plan)return;
   const readOnly=plan.mode==='inspect';
-  let ticket;
+  const compare=$('dbCompare'),diff=$('dbDiff');
+  compare.hidden=!plan.schema||!['pg','duckdb','sqlite'].includes(plan.key);
+  compare.disabled=!bridgeToken;
+  diff.hidden=true;
+  let ticket,migrating=false;
   const http=['http','custom'].includes(plan.driver);
   $('dbHeading').textContent=http?'Проверить HTTP-сервис':readOnly?'Проверить подключение':'Подключение и создание объектов';
   $('dbHint').textContent=plan.hint+(http?' · GET '+(plan.path||'/')+'. Проверяется только HTTP-ответ.':'')+
     (readOnly?' Модель служит описанием данных. Запись отключена.':' Только создание. При совпадении имён возможна ошибка. Некоторые СУБД применяют команды частично. Облачные ресурсы могут быть платными.');
+  if(!compare.hidden)$('dbHint').textContent+=' Для существующей базы нажмите «Сравнить с базой». Верхний скрипт создаёт полную схему, ниже появится отдельный план миграции.';
   $('dbInstructions').textContent=(plan.packageName?'py -m pip install "'+plan.packageName+'"\n':'')+'py start.py --profile '+plan.key;
   $('dbPython').onclick=()=>download('deploy_'+plan.key+'.py',pythonCode(plan),'text/plain;charset=utf-8');
   $('dbConfirmRow').hidden=apply.hidden=true;
@@ -166,32 +171,61 @@ function setupDeployment(plan){
   apply.disabled=true;
   status.textContent=bridgeToken?'Проверьте соединение перед запуском.':'Для запуска из редактора откройте его через start.py. Можно скачать скрипт отдельно.';
   confirm.onchange=()=>apply.disabled=!confirm.checked||!ticket;
-  test.onclick=async()=>{
+  test.onclick=()=>inspect(false);
+  compare.onclick=()=>inspect(true);
+  async function inspect(migration){
+    migrating=migration;
+    diff.hidden=true;
+    compare.disabled=true;
     ticket=null;
     confirm.checked=false;
     $('dbConfirmRow').hidden=apply.hidden=apply.disabled=test.disabled=true;
-    status.textContent='Проверка…';
+    status.textContent=migration?'Сравниваем структуру…':'Проверка…';
     try{
-      const answer=await sendPlan('check',{plan});
+      const answer=await sendPlan(migration?'compare':'check',{plan});
       if(rev!==deployRevision)return;
       ticket=answer.ticket;
       status.textContent=(http?'HTTP-сервис ответил · ':'Подключение проверено · ')+answer.label;
-      $('dbConfirmRow').hidden=apply.hidden=readOnly;
-      $('dbConsent').textContent='Создать объекты в '+answer.label+' · команд '+plan.commands.length;
+      if(migration){
+        diff.hidden=false;
+        const {commands,notes}=answer;
+        $('diffTitle').textContent=commands.length?'Команд для добавления · '+commands.length:
+          notes.length?'Нет автоматических изменений':'По проверенным параметрам различий нет';
+        $('diffSql').hidden=$('diffDownload').hidden=!commands.length;
+        const script=commands.length?'BEGIN;\n\n'+commands.join(';\n\n')+';\n\nCOMMIT;\n':'';
+        $('diffSql').value=script;
+        $('diffDownload').onclick=()=>download(current.name+'.migration.sql',script,'application/sql');
+        $('diffReview').hidden=!notes.length;
+        $('diffReview').open=true;
+        $('diffCount').textContent='На ручную проверку · '+notes.length;
+        $('diffNotes').replaceChildren(...notes.map(n=>traceElement('li',n)));
+        status.textContent='Сравнение · '+answer.label;
+      }
+      $('dbConfirmRow').hidden=apply.hidden=readOnly||!ticket;
+      apply.textContent=migration?'Применить миграцию':'Выполнить команды';
+      $('dbConsent').textContent=(migration?'Применить добавления в ':'Создать объекты в ')+answer.label+' · команд '+(answer.commands||plan.commands).length;
     }catch(error){if(rev===deployRevision)status.textContent=error.message}
-    finally{if(rev===deployRevision)test.disabled=false}
+    finally{if(rev===deployRevision)test.disabled=compare.disabled=false}
   };
   apply.onclick=async()=>{
     if(!ticket||!confirm.checked)return;
     const token=ticket;
     ticket=null;
-    test.disabled=apply.disabled=true;
+    compare.disabled=test.disabled=apply.disabled=true;
     $('dbConfirmRow').hidden=true;
     status.textContent='Выполнение…';
     try{
       const answer=await sendPlan('apply',{ticket:token});
-      if(rev===deployRevision)status.textContent='Команды отправлены · '+answer.count+'. Проверьте объекты в базе.';
-    }catch(error){if(rev===deployRevision)status.textContent=error.message+' Перед повтором проверьте состояние базы.'}
-    finally{if(rev===deployRevision){test.disabled=false;apply.hidden=true}}
+      if(rev===deployRevision){
+        diff.hidden=true;
+        status.textContent=migrating?'Миграция выполнена · '+answer.count+'. Можно повторить сравнение.':'Команды отправлены · '+answer.count+'. Проверьте объекты в базе.';
+      }
+    }catch(error){
+      if(rev===deployRevision){
+        diff.hidden=true;
+        status.textContent=error.message+' Перед повтором проверьте состояние базы.';
+      }
+    }
+    finally{if(rev===deployRevision){test.disabled=compare.disabled=false;apply.hidden=true}}
   };
 }

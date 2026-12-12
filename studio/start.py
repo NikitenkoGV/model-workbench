@@ -12,6 +12,7 @@ from threading import Lock
 from pathlib import Path
 from urllib.parse import urlsplit
 from deploy import run, failure
+from migration import migrate, ReviewError
 
 ROOT = Path(__file__).resolve().parent
 LOCK = Lock()
@@ -43,7 +44,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if (self.headers.get('Host')!=host or self.headers.get('Origin')!='http://'+host
-                or self.headers.get('X-Workbench')!=TOKEN or self.path not in ('/check','/apply')):
+                or self.headers.get('X-Workbench')!=TOKEN or self.path not in ('/check','/compare','/apply')):
             return self.send_error(403)
         try:
             size = int(self.headers.get('Content-Length',0))
@@ -51,6 +52,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_error(413)
             request = json.loads(self.rfile.read(size))
             answer = self.process(request)
+        except ReviewError as exc:
+            answer = {'error':str(exc)}
         except Exception as exc:
             answer = {'error':failure(exc)}
         self.send_response(200)
@@ -61,20 +64,29 @@ class Handler(BaseHTTPRequestHandler):
     def process(self,request):
         global pending
         with LOCK:
-            if self.path=='/check':
+            if self.path in ('/check','/compare'):
                 pending = None
                 plan = request['plan']
                 if plan['key']!=args.profile:
                     answer = {'error':'Модуль запущен для '+args.profile+'. Перезапустите его с нужным профилем.'}
                 else:
-                    label = run(plan,dsn)
                     ticket = secrets.token_urlsafe(20)
-                    pending = (ticket,time.monotonic()+120,plan)
-                    answer = {'label':label,'ticket':ticket}
+                    if self.path=='/compare':
+                        snapshot = migrate(plan,dsn)
+                        label,_,commands,notes = snapshot
+                        answer = dict(label=label,commands=commands,notes=notes,ticket=ticket if commands else None)
+                    else:
+                        snapshot = None
+                        answer = dict(label=run(plan,dsn),ticket=ticket)
+                    if answer['ticket']:
+                        pending = (ticket,time.monotonic()+120,plan,snapshot)
             else:
                 saved,pending = pending,None
                 if not saved or saved[0]!=request['ticket'] or saved[1]<time.monotonic():
                     answer = {'error':'Повторите проверку подключения.'}
+                elif saved[3] is not None:
+                    migrate(saved[2],dsn,saved[3])
+                    answer = {'count':len(saved[3][2])}
                 else:
                     run(saved[2],dsn,True)
                     answer = {'count':len(saved[2]['commands'])}
