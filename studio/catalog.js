@@ -53,3 +53,5 @@ notation('idef1x','IDEF1X','table','identify nonIdentify',[['table','Заказ\
 notation('epc','EPC','event action operator role','flow assoc',[['event','Заказ получен',55,90],['action','Проверить заказ',280,90],['operator','XOR',505,100],['event','Заказ принят',640,45],['event','Заказ отклонён',640,195]],[[0,1],[1,2],[2,3],[2,4]]);
 notation('dfd','DFD','external process store','flow',[['external','Покупатель',50,100],['process','1.0\nРегистрация заказа',295,90],['store','D1  Заказы',555,100]],[[0,1,'flow','Заявка'],[1,2,'flow','Данные заказа']]);
 notation('archimate','ArchiMate','business role app object tech','serve access realize assoc',[['business','Обработка заказа',305,40],['app','Order Service',305,190],['object','Заказ',565,190],['tech','Сервер',55,190]],[[1,0,'serve'],[1,2,'access'],[3,1,'serve']]);
+
+notation('storage','Модель хранилища','table','assoc',[],[]);

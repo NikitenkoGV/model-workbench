@@ -47,7 +47,9 @@ async function flush() {
   if(!target)return;
   if(diagram)diagram.graph.stopEditing(false);
   const data=modeler?(await modeler.saveXML({format:true})).xml:diagram?.snapshot();
-  if(version===session && data!=null){if(pathIds.length)pageNode(target.data,pathIds).child=data;else target.data=data;
+  if(version===session && data!=null){
+    if(data.database==='custom')data.customProfile=target.data.customProfile;
+    if(pathIds.length)pageNode(target.data,pathIds).child=data;else target.data=data;
     persist()}
 }
 function changed(){
@@ -85,6 +87,8 @@ function checkGraph(kind,data) {
   const spec=catalog[kind];
   if(!spec||!data||!Array.isArray(data.nodes)||!Array.isArray(data.edges))throw Error('Некорректная диаграмма');
   if(isPhysical(kind)&&data.database!=null&&(typeof data.database!=='string'||!Object.hasOwn(databaseProfiles,data.database)))throw Error('Неизвестный профиль СУБД');
+  if(isPhysical(kind)&&Boolean(databaseProfiles[data.database]?.family)!==(kind==='storage'))throw Error('Профиль не соответствует типу модели');
+  if(data.customProfile!=null&&(data.database!=='custom'||!validCustomProfile(data.customProfile)))throw Error('Некорректные типы пользовательской СУБД');
   const names=value=>Array.isArray(value)&&value.every(name=>typeof name==='string'&&name.length>0);
   const ids=new Set(['0','1']);
   const checkId=id=>{if(typeof id!=='string'||ids.has(id)||['__proto__','constructor','prototype'].includes(id))throw Error('Некорректный ID');ids.add(id)};
@@ -136,7 +140,8 @@ async function mount(target,nextPath=[]){
   if(target.kind==='idef0')$('kind').textContent+=' · '+(page?.code||'A-0');
   $('up').hidden=!page;
   displayProfile(target.kind,target.data?.database||'pg');
-  $('sqlOpen').hidden=target.kind!=='crow';
+  $('sqlOpen').hidden=target.kind!=='crow'&&!['mongo','bigquery','clickhouse'].includes(target.data?.database);
+  $('sqlOpen').textContent=target.data?.database==='mongo'?'Валидаторы JSON':'Экспорт SQL';
   $('issues').hidden=!['idef0','chen','dfd','usecase','flowchart','activity','epc'].includes(target.kind);$('issues').open=false;$('issueList').replaceChildren();
   $('palette').hidden=!!next;$('bpmnHelp').hidden=!next;selection(null);options();
   if(next){
@@ -149,7 +154,7 @@ async function mount(target,nextPath=[]){
     const spec=catalog[target.kind];
     $('edgeType').replaceChildren(...spec.edges.map(t=>new Option(lines[t].label,t)));
     $('shapes').replaceChildren(...spec.palette.map(type=>{
-      const b=document.createElement('button');b.textContent=shapes[type].label;b.onclick=()=>diagram.add(type,type==='table'?newTableLabel():undefined);return b;
+      const b=document.createElement('button');b.textContent=target.kind==='storage'?databaseProfiles[target.data.database].unit:shapes[type].label;b.onclick=()=>diagram.add(type,type==='table'?newTableLabel():undefined);return b;
     }));
     diagram=createGraph($('canvas'),target.kind,page?page.child:target.data,changed,selection,()=>$('edgeType').value,()=>connectMode?'connect':'select',page?.code);
     for(const event of [mxEvent.SCALE,mxEvent.SCALE_AND_TRANSLATE])diagram.graph.view.addListener(event,refreshZoom);
@@ -183,7 +188,9 @@ function create(example){
   let data=k==='bpmn'?(example?orderProcess():null):(example?null:{nodes:[],edges:[]});
   if(isPhysical(k)){
     const database=$('database').value;
-    if(example){
+    if(k==='storage'){
+      data=example?storeExample(database):{nodes:[],edges:[]};
+    }else if(example){
       const profile=databaseProfiles[database];
       data=templateSheet(k,[
         ['orders','table','orders\nPK order_id: '+profile.id+'\ncreated_at: '+profile.time,70,90,{},245,120],
@@ -192,7 +199,9 @@ function create(example){
     }
     data.database=database;
   }
-  enqueue(()=>mount(doc(k,modeName(k)+(example?' · Пример':' · Новая схема'),data)));
+  if(data?.database==='custom'&&current.data?.customProfile)data.customProfile=structuredClone(current.data.customProfile);
+  const title=isPhysical(k)?modeName(k)+' · '+databaseProfiles[data.database].name:modeName(k);
+  enqueue(()=>mount(doc(k,title+(example?' · Пример':' · Новая схема'),data)));
 }
 $('example').onclick=()=>create(true);$('new').onclick=()=>create(false);
 $('copy').onclick=()=>enqueue(async()=>{await flush();await mount(doc(current.kind,current.name+' · TO-BE',structuredClone(current.data)))});
@@ -225,6 +234,7 @@ $('sqlClose').onclick=()=>$('sqlDialog').close();
 $('sqlOpen').onclick=()=>enqueue(async()=>{
   await flush();
   if(current.kind==='crow')openSql();
+  else if(current.kind==='storage')showStorageExport();
 });
 $('svg').onclick=()=>enqueue(async()=>{await flush();download(current.name+'.svg',modeler?(await modeler.saveSVG()).svg:diagram.exportSVG(),'image/svg+xml')});
 $('open').onclick=()=>$('file').click();

@@ -83,7 +83,7 @@ with TemporaryDirectory() as temp, sync_playwright() as pw:
         p.wait_for_function("id=>current.id!==id", arg=initial)
         assert json.loads(export("save", "again.json").read_text())["data"] == data["data"]
     p.reload()
-    p.wait_for_function("current?.kind==='archimate' && !!diagram")
+    p.wait_for_function("kind=>current?.kind===kind && !!diagram", arg=kind)
     click("new")
     p.wait_for_function("diagram.snapshot().nodes.length===0")
     p.locator("#shapes button").first.click()
@@ -93,4 +93,4 @@ with TemporaryDirectory() as temp, sync_playwright() as pw:
     click("redo")
     assert not json.loads(export("save","redo.json").read_text())["data"]["nodes"]
     assert not errors, errors
-    print("BPMN and 14 diagram palettes passed offline XML, JSON and SVG workflows.")
+    print("BPMN and 15 diagram palettes passed offline XML, JSON and SVG workflows.")

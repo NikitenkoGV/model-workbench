@@ -20,16 +20,19 @@ const entityPresets={
   requests:['Заявки','PK request_id','subject','status','created_at','updated_at']
 };
 function isPhysical(kind){
-  return kind==='crow'||kind==='idef1x';
+  return kind==='crow'||kind==='idef1x'||kind==='storage';
 }
 function databaseTypes(profile){
   return [...new Set([profile.id,profile.count,profile.price,profile.nameType,profile.time,profile.flag,...profile.extra])];
 }
 function inferType(name,profile){
   const field=name.toLowerCase().trim();
+  if(field==='embedding')return profile.extra.find(type=>/vector/i.test(type))||profile.nameType;
+  if(field==='items')return profile.extra.find(type=>['array','list','L'].includes(type))||profile.nameType;
+  if(field==='temperature')return profile.price;
   if(/(^|_)(id|ид)$/.test(field))return profile.id;
   if(/(_at|_time|_timestamp)$/.test(field))return profile.time;
-  if(/(^|_)(date|дата)$/.test(field))return 'date';
+  if(/(^|_)(date|дата)$/.test(field))return databaseTypes(profile).find(type=>type.toLowerCase()==='date')||profile.time;
   if(/^(is_|has_|can_)|^(active|enabled)$/.test(field))return profile.flag;
   if(/(^|_)(quantity|count|qty|line_no|количество)$/.test(field))return profile.count;
   if(/(^|_)(price|cost|amount|total|balance|цена|сумма)$/.test(field))return profile.price;
@@ -43,44 +46,62 @@ function entityLabel(preset,profile,title=preset){
   return [title,...attributes].join('\n');
 }
 function newTableLabel(){
-  const profile=databaseProfiles[current.data.database];
+  const profile=activeProfile();
   const preset=$('entityPreset').value;
   const titles=new Set(diagram.snapshot().nodes.map(node=>node.label.split('\n')[0]));
-  let title=preset;
-  for(let n=2;titles.has(title);n++)title=preset+'_'+n;
+  const base=profile.family?profile.example[Number(preset)*2]:preset;
+  let title=base;
+  for(let n=2;titles.has(title);n++)title=base+'_'+n;
+  if(profile.family)return storeLabel(profile,preset,title);
   return entityLabel(preset,profile,title);
 }
 function showDatabaseChoice(){
-  $('databaseChoice').hidden=!isPhysical($('notation').value);
+  const kind=$('notation').value;
+  $('databaseChoice').hidden=!isPhysical(kind);
+  const storage=kind==='storage';
+  if(Boolean(databaseProfiles[$('database').value]?.family)!==storage)fillDatabaseSelect($('database'),storage);
 }
 function displayProfile(kind,key){
   const physical=isPhysical(kind);
+  $('dictionary').hidden=!physical;
+  $('configureCustom').hidden=key!=='custom';
+  $('attributeNameLabel').firstChild.textContent=kind==='storage'?'Имя объекта':'Имя таблицы';
+  $('columnKey').parentElement.hidden=kind==='storage';
+  $('addParentKeys').hidden=kind==='storage';
+  $('attributeDialog').classList.toggle('storage-edit',kind==='storage');
+  $('fields').querySelector('summary').textContent=kind==='storage'?'Поля объекта':'Поля таблицы';
   $('tableTools').hidden=!physical;
   showDatabaseChoice();
   if(!physical)return;
-  const profile=databaseProfiles[key];
+  const profile=activeProfile();
   $('database').value=key;
   $('profileName').textContent=profile.name;
+  const presets=$('entityPreset');
+  presets.replaceChildren();
+  if(profile.family){
+    presets.add(new Option(profile.example[0],'0'));
+    presets.add(new Option(profile.example[2],'1'));
+  }else{
+    for(const [id,[title]] of Object.entries(entityPresets))presets.add(new Option(title,id));
+  }
   $('sqlTypes').replaceChildren(...databaseTypes(profile).map(type=>new Option(type,type)));
 }
 function setupProfiles(){
   $('editAttributes').onclick=openAttributes;
   $('cancelAttributes').onclick=()=>$('attributeDialog').close();
-  for(const [key,profile] of Object.entries(databaseProfiles)){
-    $('database').add(new Option(profile.name,key));
-    $('projectDatabase').add(new Option(profile.name,key));
-  }
-  for(const [key,[title]] of Object.entries(entityPresets))$('entityPreset').add(new Option(title,key));
+  fillDatabaseSelect($('database'));
+  fillDatabaseSelect($('projectDatabase'));
+  setupDatabaseCatalog();
   $('notation').onchange=showDatabaseChoice;
   $('columnName').oninput=()=>{
     if($('columnRow').value!==''||$('columnType').dataset.manual)return;
     const name=$('columnName').value;
-    $('columnType').value=name?inferType(name,databaseProfiles[current.data.database]):'';
+    $('columnType').value=name?inferType(name,activeProfile()):'';
   };
   $('columnType').oninput=()=>$('columnType').dataset.manual=$('columnType').value?'yes':'';
   $('inferType').onclick=()=>{
     $('columnType').dataset.manual='';
-    $('columnType').value=inferType($('columnName').value,databaseProfiles[current.data.database]);
+    $('columnType').value=inferType($('columnName').value,activeProfile());
   };
 }
 
@@ -88,8 +109,7 @@ function openAttributes(){
   const graph=diagram.graph;
   const cell=graph.getSelectionCell();
   if(cell?.notationType!=='table')return;
-  const database=current.data.database;
-  const profile=databaseProfiles[database];
+  const profile=activeProfile();
   const [title,...lines]=cell.value.split('\n');
   const body=$('attributeRows');
   const error=$('attributeError');

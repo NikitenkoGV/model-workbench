@@ -31,8 +31,8 @@ function importDDL(source,database){
       name=token.slice(1,-1).replaceAll(quote+quote,quote);
     }else{
       if(!/^[\p{L}_][\p{L}\p{N}_$]*$/u.test(token))fail('ожидается имя таблицы или поля.');
-      if(database==='pg')name=name.toLowerCase();
-      if(['oracle','db2'].includes(database))name=name.toUpperCase();
+      if(dialectOf(database)==='pg')name=name.toLowerCase();
+      if(['oracle','db2','snowflake','h2','hana','firebird'].includes(dialectOf(database)))name=name.toUpperCase();
     }
     if(!name||name!==name.trim()||/[\r\n:\0]/.test(name)||/^(PK|FK|PK, FK)\s/.test(name))fail('имя не представимо в модели.');
     pos++;
@@ -159,7 +159,7 @@ function importDDL(source,database){
 }
 
 function showImportSql(text='',name='Импорт SQL'){
-  $('importDatabase').value=$('database').value||'pg';
+  $('importDatabase').value=databaseProfiles[$('database').value].family?'pg':$('database').value;
   $('importName').value=name;
   $('importSource').value=text;
   $('importDialog').showModal();
@@ -203,9 +203,7 @@ function validateImport(){
 }
 
 function setupSqlImport(){
-  for(const [key,profile] of Object.entries(databaseProfiles)){
-    $('importDatabase').add(new Option(profile.name,key));
-  }
+  fillDatabaseSelect($('importDatabase'));
   $('openImport').onclick=()=>showImportSql();
   $('importClose').onclick=()=>$('importDialog').close();
   $('importSource').oninput=validateImport;

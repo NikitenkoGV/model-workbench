@@ -172,8 +172,8 @@ function analystProject(database){
 
 function setupTemplates(){
   $('templates').onclick=()=>{
-    $('projectDatabase').value=$('database').value;
-    $('templateKind').value=$('notation').value;
+    $('projectDatabase').value=databaseProfiles[$('database').value].family?'pg':$('database').value;
+    $('templateKind').value=$('notation').value==='storage'?'bpmn':$('notation').value;
     $('templateDialog').showModal();
   };
   $('closeTemplates').onclick=()=>$('templateDialog').close();

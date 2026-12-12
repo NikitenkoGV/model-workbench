@@ -120,3 +120,18 @@ dialog h2{margin:0}.trace-hint,#traceSummary,.trace-note{color:#52675f}.trace-co
 @media(max-width:600px){.import-fields{grid-template-columns:1fr;gap:0}}
 
 #importedRules input{width:auto;margin-right:8px;accent-color:var(--green)}
+
+#databaseCatalog{width:100%;margin-top:6px}
+#databaseDialog{width:min(850px,96vw)}
+#databaseResults{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:10px;overflow:auto;max-height:49dvh;padding:5px}
+#databaseResults button{display:flex;flex-direction:column;text-align:left;gap:5px;padding:13px;overflow-wrap:anywhere}
+#databaseResults strong{font-size:16px}
+#databaseResults span{color:var(--green);font-size:13px}
+#databaseResults small{color:#54685f}
+#databaseCount{color:var(--green);margin:4px 0}
+#attributeDialog.storage-edit tr>:first-child{display:none}
+
+#customDialog{width:min(540px,96vw)}
+#customFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:0 12px}
+#customFields input{display:block;width:100%;margin-top:5px;border:1px solid var(--line);border-radius:6px;padding:7px}
+#configureCustom{display:block;margin-top:8px}

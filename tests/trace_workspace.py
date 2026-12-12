@@ -191,4 +191,4 @@ with TemporaryDirectory() as tmp, sync_playwright() as pw:
         page.locator('#registryDialog').wait_for(state='hidden')
         assert page.evaluate('selectedTraceCell().id')==edge
     assert not errors,errors
-    print('Offline BPMN ↔ ERD navigation, rename, delete/undo, IDEF0 sheets, CSV, import isolation, old bundles, mobile and linking an edge in all 15 palettes passed.')
+    print('Offline BPMN ↔ ERD navigation, rename, delete/undo, IDEF0 sheets, CSV, import isolation, old bundles, mobile and linking an edge in all 16 palettes passed.')
