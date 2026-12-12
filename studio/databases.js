@@ -179,9 +179,9 @@ function renderDatabases(){
       create(key!=='custom');
       if(key==='custom')enqueue(configureCustom);
     });
-    let capability=profile.family?'Модель · JSON':'Crow’s Foot · SQL';
-    if(['clickhouse','bigquery'].includes(key))capability='Экспорт SQL';
-    if(key==='mongo')capability='Валидаторы JSON';
+    const info=profile.family&&key!=='custom'?storagePlan(storeExample(key)):connectionPlan(key,[],key==='custom'?'inspect':'ddl');
+    const capability=info.mode==='inspect'?(['http','custom'].includes(info.driver)?'Проверка HTTP':'Подключение без записи'):
+      info.mode==='ddl'?(info.driver==='neo4j'?'Cypher':info.driver==='cql'?'CQL':'SQL')+' · создание':'Создание через API';
     button.append(traceElement('strong',profile.name),traceElement('span',category+' · '+capability),traceElement('small',types));
     list.append(button);
   }
@@ -253,62 +253,52 @@ function configureCustom(){
 }
 
 function storageExport(){
-  const {database,nodes}=current.data;
-  const profile=activeProfile();
-  const mongo=database==='mongo';
-  const types=databaseTypes(profile);
-  const names=new Set();
-  const output=[];
-  for(const node of nodes){
-    const [title,...rows]=node.label.split('\n');
-    const name=title.trim();
-    const fields=rows.filter(row=>row.trim()).map(parseTableField);
-    if(!name||names.has(name)||!fields.length)throw Error('Проверьте имена и поля объектов.');
-    names.add(name);
-    const used=new Set();
-    for(const field of fields){
-      if(!field.name||used.has(field.name)||!types.includes(field.type)){
-        throw Error(name+' — проверьте имя и тип поля «'+field.name+'». Используйте тип из подсказок.');
-      }
-      used.add(field.name);
-    }
-    if(mongo){
-      const properties=Object.fromEntries(fields.map(field=>[field.name,{bsonType:field.type}]));
-      output.push({create:name,validator:{$jsonSchema:{bsonType:'object',properties}}});
-    }else{
-      const quote=value=>{
-        if(!/^[\p{L}_][\p{L}\p{N}_]*$/u.test(value))throw Error('Допустимы буквы, цифры и подчёркивания. Проверьте «'+value+'».');
-        return '`'+value+'`';
-      };
-      const columns=fields.map(field=>'  '+quote(field.name)+' '+field.type);
-      const engine=database==='clickhouse'?' ENGINE = MergeTree ORDER BY tuple()':'';
-      output.push('CREATE TABLE '+quote(name)+' (\n'+columns.join(',\n')+'\n)'+engine+';');
-    }
-  }
-  if(!output.length)throw Error('Добавьте объект на схему.');
-  return mongo?JSON.stringify(output,null,2):output.join('\n\n')+'\n';
+  return planText(storagePlan(current.data));
 }
-
 function showStorageExport(){
-  const mongo=current.data.database==='mongo';
+  const key=current.data.database;
   const name=activeProfile().name;
-  $('sqlTitle').textContent=name+(mongo?' · Валидаторы JSON':' · CREATE TABLE');
+  $('sqlTitle').textContent=name;
   $('sqlPreview').setAttribute('aria-label','Схема '+name);
   $('sqlOptions').replaceChildren();
   $('sqlErrors').replaceChildren();
-  $('sqlHelp').textContent=mongo?'Массив команд создания коллекций. Проверяются типы присутствующих полей.':
-    'Связи на диаграмме используются для документации. Скрипт создаёт только таблицы и поля.';
   $('dialectNote').hidden=true;
-  $('sqlSave').textContent=mongo?'Скачать JSON':'Скачать SQL';
-  try{
-    $('sqlPreview').value=storageExport();
-    $('sqlPreview').hidden=false;
-    $('sqlSave').disabled=false;
-    $('sqlSave').onclick=()=>download(current.name+(mongo?'.validators.json':'.sql'),$('sqlPreview').value,mongo?'application/json':'application/sql');
-  }catch(error){
-    $('sqlErrors').append(traceElement('li',error.message));
-    $('sqlPreview').hidden=true;
-    $('sqlSave').disabled=true;
+  const dimension=document.createElement('input');
+  dimension.type='number';
+  dimension.value='768';
+  if(activeProfile().family==='vector'&&key!=='weaviate'){
+    const label=traceElement('label','Размерность вектора · проверьте по модели эмбеддингов');
+    label.append(dimension);
+    $('sqlOptions').append(label);
+    dimension.oninput=preview;
   }
+  function preview(){
+    $('sqlHelp').textContent='Связи остаются в модели. ';
+    $('sqlErrors').replaceChildren();
+    setupDeployment(null);
+    try{
+      const plan=storagePlan(current.data,dimension.valueAsNumber);
+      const sql=plan.mode==='ddl';
+      const ext=key==='neo4j'?'cypher':plan.driver==='cql'?'cql':sql?'sql':'json';
+      if(['keyspaces','dynamo','spanner','ydb','scylla','cassandra'].includes(key))$('sqlHelp').textContent+='Первое поле используется как ключ. Проверьте порядок полей.';
+      else if(plan.mode==='vectors')$('sqlHelp').textContent+='Создаются только объекты с векторным полем. Метаданные остаются в словаре. '+(key==='weaviate'?'Векторы передаются приложением.':'Проверьте размерность и метрику cosine.');
+      else if(plan.mode==='containers')$('sqlHelp').textContent+='Создаются пустые объекты без данных и ограничений на поля. '+(key==='cosmos'?'Первое поле задаёт путь ключа раздела.':key==='couchdb'?'Каждый объект станет отдельной базой.':'');
+      else if(key==='neo4j')$('sqlHelp').textContent+='Индекс по первому свойству каждого типа узла. Данные не создаются.';
+      else if(plan.mode==='inspect')$('sqlHelp').textContent+='Доступен контракт полей JSON без создания схемы.';
+      else if(key==='documentdb')$('sqlHelp').textContent+='Создаются пустые коллекции без валидаторов.';
+      else if(key==='mongo')$('sqlHelp').textContent+='Валидаторы проверяют типы присутствующих полей.';
+      $('sqlSave').textContent='Скачать '+ext.toUpperCase();
+      $('sqlPreview').value=planText(plan);
+      $('sqlPreview').hidden=false;
+      $('sqlSave').disabled=false;
+      $('sqlSave').onclick=()=>download(current.name+'.'+ext,$('sqlPreview').value,'text/plain');
+      setupDeployment(plan);
+    }catch(error){
+      $('sqlErrors').append(traceElement('li',error.message));
+      $('sqlPreview').hidden=true;
+      $('sqlSave').disabled=true;
+    }
+  }
+  preview();
   $('sqlDialog').showModal();
 }

@@ -6,7 +6,8 @@ function copy(from,to) {
   fs.mkdirSync(path.dirname(target),{recursive:true});
   fs.cpSync(path.join(root,from),target,{recursive:true});
 }
-for(const name of ['index.html','studio.css','graph.js','semantics.js','catalog.js','app.js','workspace.js','convert.js','sql.js','import-sql.js','profiles.js','databases.js','templates.js','trace-model.js','trace-ui.js','bpmn-example.js'])copy('studio/'+name,name);
+for(const name of ['index.html','studio.css','graph.js','semantics.js','catalog.js','app.js','workspace.js','convert.js','connect.js','start.py','deploy.py','sql.js','import-sql.js','profiles.js','databases.js','templates.js','trace-model.js','trace-ui.js','bpmn-example.js'])copy('studio/'+name,name);
+fs.writeFileSync(path.join(dist,'runtime.js'),'const deploySource='+JSON.stringify(fs.readFileSync(path.join(root,'studio/deploy.py'),'utf8'))+';');
 copy('index.html','workbench.html');
 copy('node_modules/bpmn-js/dist/bpmn-modeler.production.min.js','vendor/bpmn/bpmn-modeler.production.min.js');
 copy('node_modules/bpmn-js/dist/assets','vendor/bpmn/assets');

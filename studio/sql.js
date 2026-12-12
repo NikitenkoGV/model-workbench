@@ -173,13 +173,15 @@ function generateSql(model){
     script.push('COMMIT;');
   }
   const sql=errors.length?'':script.join('\n\n')+'\n';
-  return {errors,sql};
+  return {errors,sql,commands:[...statements,...constraints].map(s=>s.slice(0,-1))};
 }
 
 function openSql(){
   $('sqlHelp').textContent='Проверьте соответствие полей PK и FK. Выбор действует до закрытия окна.';
   $('sqlSave').textContent='Скачать SQL';
-  const model=prepareSql(current.data);
+  const input=current.kind==='idef1x'?convertDiagram('crow',current.data.database||'pg').result:current.data;
+  if(current.kind==='idef1x')$('sqlHelp').textContent+=' Кратности восстановлены по сохранённой модели или ключам.';
+  const model=prepareSql(input);
   const name=databaseProfiles[model.database].name;
   const profile=databaseProfiles[model.database];
   const note=profile.note||(profile.dialect?'Базовый синтаксис '+databaseProfiles[profile.dialect].name+'.':'');
@@ -190,7 +192,8 @@ function openSql(){
   const options=$('sqlOptions');
   options.replaceChildren();
   function preview(){
-    const {errors,sql}=generateSql(model);
+    const {errors,sql,commands}=generateSql(model);
+    setupDeployment(sql?connectionPlan(model.database,commands):null);
     $('sqlErrors').replaceChildren(...errors.map(message=>traceElement('li',message)));
     $('sqlPreview').value=sql;
     $('sqlPreview').hidden=!sql;

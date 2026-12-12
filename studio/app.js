@@ -141,8 +141,8 @@ async function mount(target,nextPath=[]){
   if(target.kind==='idef0')$('kind').textContent+=' · '+(page?.code||'A-0');
   $('up').hidden=!page;
   displayProfile(target.kind,target.data?.database||'pg');
-  $('sqlOpen').hidden=target.kind!=='crow'&&!['mongo','bigquery','clickhouse'].includes(target.data?.database);
-  $('sqlOpen').textContent=target.data?.database==='mongo'?'Валидаторы JSON':'Экспорт SQL';
+  $('sqlOpen').hidden=!isPhysical(target.kind);
+  $('sqlOpen').textContent=target.kind==='storage'?'Код и подключение':'SQL и подключение';
   $('issues').hidden=!['idef0','chen','dfd','usecase','flowchart','activity','epc'].includes(target.kind);$('issues').open=false;$('issueList').replaceChildren();
   $('palette').hidden=!!next;$('bpmnHelp').hidden=!next;selection(null);options();
   if(next){
@@ -234,7 +234,7 @@ $('save').onclick=()=>enqueue(async()=>{await flush();const b=current.kind==='bp
 $('sqlClose').onclick=()=>$('sqlDialog').close();
 $('sqlOpen').onclick=()=>enqueue(async()=>{
   await flush();
-  if(current.kind==='crow')openSql();
+  if(['crow','idef1x'].includes(current.kind))openSql();
   else if(current.kind==='storage')showStorageExport();
 });
 $('svg').onclick=()=>enqueue(async()=>{await flush();download(current.name+'.svg',modeler?(await modeler.saveSVG()).svg:diagram.exportSVG(),'image/svg+xml')});

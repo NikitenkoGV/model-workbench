@@ -81,6 +81,17 @@
   <ul id="sqlErrors" role="status"></ul>
   <textarea readonly id="sqlPreview" aria-label="Скрипт PostgreSQL" rows="16" spellcheck="false"></textarea>
   <button class="primary" id="sqlSave">Скачать SQL</button>
+  <section id="dbPanel" hidden>
+    <div class="trace-heading"><h3 id="dbHeading"></h3><button id="dbPython">Скачать Python</button></div>
+    <p id="dbHint"></p>
+    <details><summary>Как подключиться · Windows / Python 3.10+</summary>
+    <p>Откройте PowerShell в распакованной папке. Выполните команды ниже. Передайте параметры через MWB_DSN или введите в консоли при запуске. Для PostgreSQL, MySQL и ClickHouse появятся отдельные вопросы о сервере, порте и учётной записи. Для SQLite и DuckDB по умолчанию используется файл в текущей папке.</p>
+    <pre id="dbInstructions"></pre>
+    <p>В открывшемся редакторе загрузите сохранённую схему. Для отдельного скрипта используйте py deploy_ИМЯ.py для проверки и добавьте --apply для создания с подтверждением.</p></details>
+    <div class="db-actions"><button id="dbTest">Проверить подключение</button><output role="status" id="dbStatus"></output></div>
+    <label id="dbConfirmRow" hidden><input type="checkbox" id="dbConfirm"><span id="dbConsent"></span></label>
+    <button class="primary" hidden id="dbApply">Выполнить команды</button>
+  </section>
 </dialog>
 <dialog id="registryDialog" aria-labelledby="registryTitle"><div class="trace-heading"><div><small>РАБОЧЕЕ ПРОСТРАНСТВО</small><h2 id="registryTitle">Требования проекта</h2></div><button id="closeRegistry" aria-label="Закрыть реестр">Закрыть</button></div>
 <p class="trace-hint">Перейдите по ссылке к элементу схемы. Чтобы добавить связь, выделите фигуру или стрелку и откройте её свойства.</p>
@@ -102,4 +113,4 @@
 </dialog>
 <dialog id="reqDialog" aria-labelledby="reqHeading"><form id="reqForm"><h2 id="reqHeading">Новое требование</h2><label>Код требования<input id="reqCode" required></label><label>Формулировка<textarea id="reqTitle" required rows="3" placeholder="Что должна делать система?"></textarea></label><label>Критерий приёмки<textarea id="reqAcceptance" rows="3" placeholder="Как проверить результат?"></textarea></label><label>Статус требования<select id="reqState"></select></label><div class="trace-controls"><button class="primary" type="submit">Сохранить требование</button><button type="button" id="cancelReq">Отмена</button></div></form></dialog>
 <script>var mxBasePath='vendor/mx', mxImageBasePath='vendor/mx/images', mxLoadResources=false, mxLanguage='none';</script>
-<script src="vendor/bpmn/bpmn-modeler.production.min.js"></script><script src="vendor/mx/mxClient.min.js"></script><script src="catalog.js"></script><script src="semantics.js"></script><script src="graph.js"></script><script src="bpmn-example.js"></script><script src="trace-model.js"></script><script src="trace-ui.js"></script><script src="profiles.js"></script><script src="databases.js"></script><script src="templates.js"></script><script src="sql.js"></script><script src="import-sql.js"></script><script src="workspace.js"></script><script src="convert.js"></script><script src="app.js"></script></body></html>
+<script src="vendor/bpmn/bpmn-modeler.production.min.js"></script><script src="vendor/mx/mxClient.min.js"></script><script src="catalog.js"></script><script src="semantics.js"></script><script src="graph.js"></script><script src="bpmn-example.js"></script><script src="trace-model.js"></script><script src="trace-ui.js"></script><script src="profiles.js"></script><script src="databases.js"></script><script src="templates.js"></script><script src="sql.js"></script><script src="import-sql.js"></script><script src="workspace.js"></script><script src="convert.js"></script><script src="runtime.js"></script><script src="connect.js"></script><script src="app.js"></script></body></html>
