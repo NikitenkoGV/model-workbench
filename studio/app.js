@@ -109,6 +109,7 @@ function checkGraph(kind,data) {
   const vertices=new Set(data.nodes.map(n=>n.id));
   for(const e of data.edges){
     checkId(e.id);
+    if(e.crowRanges!=null&&(!Array.isArray(e.crowRanges)||e.crowRanges.length!==2||e.crowRanges.some(v=>typeof v!=='string'||!Object.hasOwn(ranges,v))))throw Error('Некорректная кратность связи');
     if(e.mapping!=null&&!names(e.mapping))throw Error('Некорректные поля внешнего ключа');
     if(!spec.edges.includes(e.type)||!vertices.has(e.from)||!vertices.has(e.to)||typeof e.label!=='string'||
        (e.level!=null && !Number.isFinite(e.level))||
@@ -257,7 +258,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Delete')$('delete').click();
   if((e.ctrlKey||e.metaKey)&&e.code==='KeyZ'){e.preventDefault();$(e.shiftKey?'redo':'undo').click()}
 });
-setupTrace();setupProfiles();setupSqlImport();setupTemplates();setupWorkspace();registerNotationShapes();
+setupTrace();setupConversion();setupProfiles();setupSqlImport();setupTemplates();setupWorkspace();registerNotationShapes();
 enqueue(async()=>{
   let remembered;
   try{remembered=JSON.parse(localStorage.getItem(dbKey))}catch{}

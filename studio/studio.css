@@ -135,3 +135,13 @@ dialog h2{margin:0}.trace-hint,#traceSummary,.trace-note{color:#52675f}.trace-co
 #customFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:0 12px}
 #customFields input{display:block;width:100%;margin-top:5px;border:1px solid var(--line);border-radius:6px;padding:7px}
 #configureCustom{display:block;margin-top:8px}
+
+#convertDialog{width:min(980px,96vw);overflow-wrap:anywhere}
+.conversion-settings{display:flex;flex-wrap:wrap;gap:8px}
+.conversion-settings label{flex:1 1 175px;min-width:0;margin:0 0 12px}
+.conversion-settings label:last-child{flex-grow:2}
+.conversion-settings select,.conversion-settings input{display:block;width:100%;margin-top:5px;border:1px solid var(--line);border-radius:7px;padding:8px}
+#conversionPreview{height:clamp(200px,37dvh,430px);position:relative;overflow:hidden;border:1px solid var(--line);border-radius:10px;background:#fafcf9;pointer-events:none}
+#conversionPreview .djs-palette{display:none}
+#conversionInfo{font-weight:600;color:var(--green)}
+#conversionWarnings{color:#80501f;font-size:13px;padding-left:20px}

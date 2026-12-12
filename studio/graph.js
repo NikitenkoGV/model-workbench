@@ -133,6 +133,7 @@ function createGraph(container,kind,documentData,onChange,onSelect,edgeKind,tool
       for(const e of documentData.edges){
         const c=insertLink(e.type,lookup.get(e.from),lookup.get(e.to),e.label,e.id,e.level,e.meta);
         c.mapping=e.mapping;
+        if(kind==='idef1x')c.crowRanges=e.crowRanges;
         if(e.points?.length)c.geometry.points=e.points.map(p=>new mxPoint(p.x,p.y));
       }
     }else{
@@ -154,7 +155,7 @@ function createGraph(container,kind,documentData,onChange,onSelect,edgeKind,tool
   function snapshot(){
     return {database:isPhysical(kind)?documentData?.database||'pg':undefined,nodes:graph.getChildVertices(parent).map(c=>({
       id:c.id,type:c.notationType,label:c.value,constraints:c.constraints,meta:semanticValues(kind,c),code:c.code,child:c.child,x:c.geometry.x,y:c.geometry.y,w:c.geometry.width,h:c.geometry.height,color:graph.getCellStyle(c).fillColor
-    })),edges:graph.getChildEdges(parent).map(c=>({id:c.id,type:c.notationType,label:c.value,meta:semanticValues(kind,c),from:c.source.id,to:c.target.id,mapping:c.mapping,level:c.level,points:c.geometry.points?.map(({x,y})=>({x,y}))}))};
+    })),edges:graph.getChildEdges(parent).map(c=>({id:c.id,type:c.notationType,label:c.value,meta:semanticValues(kind,c),from:c.source.id,to:c.target.id,mapping:c.mapping,crowRanges:c.crowRanges,level:c.level,points:c.geometry.points?.map(({x,y})=>({x,y}))}))};
   }
   function exportSVG(){
     const bounds=graph.getGraphBounds(),s=graph.view.scale;

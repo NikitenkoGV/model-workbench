@@ -84,7 +84,7 @@ function registerSemanticShapes(){
   });
   framed('classParts',mxRectangleShape,function(c,x,y,w,h){
     const rows=String(this.state.cell.value).split('\n');
-    const operations=rows.findIndex((line,i)=>i>0 && line.includes('('));
+    const operations=rows.findIndex((line,i)=>i>0 && /^[^:]*\(/.test(line));
     c.begin();c.moveTo(x,y+24);c.lineTo(x+w,y+24);
     if(operations>0){const split=y+7+operations*17;c.moveTo(x,split);c.lineTo(x+w,split)}
     c.stroke();
