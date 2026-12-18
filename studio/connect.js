@@ -154,15 +154,27 @@ function setupDeployment(plan){
   if(!plan)return;
   const readOnly=plan.mode==='inspect';
   const compare=$('dbCompare'),diff=$('dbDiff');
-  compare.hidden=!plan.schema||!['pg','duckdb','sqlite'].includes(plan.key);
+  compare.hidden=!plan.schema;
+  const dialect=dialectOf(plan.key);
+  const wrapped=['pg','duckdb','sqlite'].includes(dialect);
   compare.disabled=!bridgeToken;
   diff.hidden=true;
   let ticket,migrating=false;
   const http=['http','custom'].includes(plan.driver);
   $('dbHeading').textContent=http?'Проверить HTTP-сервис':readOnly?'Проверить подключение':'Подключение и создание объектов';
-  $('dbHint').textContent=plan.hint+(http?' · GET '+(plan.path||'/')+'. Проверяется только HTTP-ответ.':'')+
-    (readOnly?' Модель служит описанием данных. Запись отключена.':' Только создание. При совпадении имён возможна ошибка. Некоторые СУБД применяют команды частично. Облачные ресурсы могут быть платными.');
-  if(!compare.hidden)$('dbHint').textContent+=' Для существующей базы нажмите «Сравнить с базой». Верхний скрипт создаёт полную схему, ниже появится отдельный план миграции.';
+  let hint=plan.hint;
+  if(plan.schema){
+    if(dialect==='mssql')hint='ODBC Driver for SQL Server · строка подключения DSN=Orders. Сравнение в схеме пользователя по умолчанию.';
+    if(dialect==='db2')hint='IBM Db2 LUW · драйвер IBM CLI/ODBC. Пример подключения DSN=Orders. Сравнение в текущей схеме.';
+    hint+=' Для существующей базы нажмите «Сравнить с базой». Верхний скрипт создаёт полную схему, ниже появится отдельный план миграции.';
+    if(!wrapped)hint+=' Сервер может фиксировать DDL по частям. Сделайте резервную копию и проверьте текущую схему.';
+    if(plan.driver==='odbc'&&!['db2','mssql'].includes(dialect))hint+=' Для сравнения нужен драйвер с поддержкой метаданных таблиц и ключей.';
+    if(['redshift','snowflake'].includes(dialect))hint+=' Проверяйте целостность ключей при загрузке данных.';
+  }else if(readOnly){
+    if(http)hint+=' · GET '+(plan.path||'/')+'. Проверяется только HTTP-ответ.';
+    hint+=' Модель служит описанием данных. Запись отключена.';
+  }else hint+=' Только создание. При совпадении имён возможна ошибка. Некоторые СУБД применяют команды частично.';
+  $('dbHint').textContent=hint+(readOnly?'':' Облачные ресурсы могут быть платными.');
   $('dbInstructions').textContent=(plan.packageName?'py -m pip install "'+plan.packageName+'"\n':'')+'py start.py --profile '+plan.key;
   $('dbPython').onclick=()=>download('deploy_'+plan.key+'.py',pythonCode(plan),'text/plain;charset=utf-8');
   $('dbConfirmRow').hidden=apply.hidden=true;
@@ -192,14 +204,15 @@ function setupDeployment(plan){
         $('diffTitle').textContent=commands.length?'Команд для добавления · '+commands.length:
           notes.length?'Нет автоматических изменений':'По проверенным параметрам различий нет';
         $('diffSql').hidden=$('diffDownload').hidden=!commands.length;
-        const script=commands.length?'BEGIN;\n\n'+commands.join(';\n\n')+';\n\nCOMMIT;\n':'';
+        const body=commands.join(';\n\n')+';\n';
+        const script=commands.length?(wrapped?'BEGIN;\n\n'+body+'\nCOMMIT;\n':body):'';
         $('diffSql').value=script;
         $('diffDownload').onclick=()=>download(current.name+'.migration.sql',script,'application/sql');
         $('diffReview').hidden=!notes.length;
         $('diffReview').open=true;
         $('diffCount').textContent='На ручную проверку · '+notes.length;
         $('diffNotes').replaceChildren(...notes.map(n=>traceElement('li',n)));
-        status.textContent='Сравнение · '+answer.label;
+        status.textContent='Сравнение · '+answer.label+' · таблиц в базе '+answer.tables;
       }
       $('dbConfirmRow').hidden=apply.hidden=readOnly||!ticket;
       apply.textContent=migration?'Применить миграцию':'Выполнить команды';

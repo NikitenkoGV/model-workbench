@@ -3,7 +3,7 @@
 const databaseProfiles={
   pg:{name:'PostgreSQL',id:'bigint',count:'integer',price:'numeric(12,2)',nameType:'varchar(255)',time:'timestamp',flag:'boolean',extra:['smallint','text','date','uuid','jsonb','bytea']},
   mysql:{name:'MySQL',id:'bigint',count:'int',price:'decimal(12,2)',nameType:'varchar(255)',time:'datetime',flag:'boolean',extra:['smallint','text','date','timestamp','json','blob']},
-  mssql:{name:'SQL Server',id:'bigint',count:'int',price:'decimal(12,2)',nameType:'nvarchar(255)',time:'datetime2',flag:'bit',extra:['smallint','nvarchar(max)','date','uniqueidentifier','varbinary(max)']},
+  mssql:{name:'Microsoft SQL Server',id:'bigint',count:'int',price:'decimal(12,2)',nameType:'nvarchar(255)',time:'datetime2',flag:'bit',extra:['smallint','nvarchar(max)','date','uniqueidentifier','varbinary(max)']},
   oracle:{name:'Oracle',id:'number(19)',count:'number(10)',price:'number(12,2)',nameType:'varchar2(255)',time:'timestamp',flag:'number(1)',extra:['date','clob','blob','raw(16)']},
   db2:{name:'IBM Db2',id:'bigint',count:'integer',price:'decimal(12,2)',nameType:'varchar(255)',time:'timestamp',flag:'smallint',extra:['date','time','clob','blob']},
   ingres:{name:'Ingres',id:'integer',count:'integer',price:'decimal(12,2)',nameType:'varchar(255)',time:'date',flag:'smallint',extra:['float','char(1)','varchar(50)']}

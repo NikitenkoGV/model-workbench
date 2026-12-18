@@ -167,8 +167,11 @@ function generateSql(model){
     for(const field of table.fk){
       if(!used.has(field))errors.push(table.name+'.'+field.name+' — поле FK не сопоставлено со связью.');
     }
-    schema.get(table).columns=table.columns.map(f=>[f.name,f.type,required.has(f)||table.required.includes(f.name)]);
-    const definitions=table.columns.map(field=>quote(field.name)+' '+field.type+(required.has(field)||table.required.includes(field.name)?' NOT NULL':''));
+    const metadata=schema.get(table);
+    metadata.columns=table.columns.map(f=>[f.name,f.type,required.has(f)||table.required.includes(f.name)||
+      (['db2','mssql'].includes(dialect)&&table.pk.includes(f))]);
+    const definitions=metadata.columns.map(([name,type,mandatory])=>quote(name)+' '+type+
+      (mandatory?' NOT NULL':['mysql','mssql'].includes(dialect)?' NULL':''));
     if(table.pk.length)definitions.push('PRIMARY KEY ('+names(table.pk)+')');
     for(const key of table.unique)definitions.push('UNIQUE ('+key.map(quote).join(', ')+')');
     definitions.push(...embedded.get(table));

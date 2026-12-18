@@ -85,7 +85,7 @@
     <div class="trace-heading"><h3 id="dbHeading"></h3><button id="dbPython">Скачать Python</button></div>
     <p id="dbHint"></p>
     <details><summary>Как подключиться · Windows / Python 3.10+</summary>
-    <p>Откройте PowerShell в распакованной папке. Выполните команды ниже. Передайте параметры через MWB_DSN или введите в консоли при запуске. Для PostgreSQL, MySQL и ClickHouse появятся отдельные вопросы о сервере, порте и учётной записи. Для SQLite и DuckDB по умолчанию используется файл в текущей папке.</p>
+    <p>Откройте PowerShell в распакованной папке. Выполните команды ниже. Передайте параметры через MWB_DSN или введите в консоли при запуске. Для PostgreSQL, MySQL, Oracle и ClickHouse можно ввести параметры по отдельности. Для Microsoft SQL Server и IBM Db2 введите строку ODBC, например DSN=Orders. Для SQLite и DuckDB по умолчанию используется файл в текущей папке.</p>
     <pre id="dbInstructions"></pre>
     <p>В открывшемся редакторе загрузите сохранённую схему. Для отдельного скрипта используйте py deploy_ИМЯ.py для проверки и добавьте --apply для создания с подтверждением.</p></details>
     <div class="db-actions"><button id="dbTest">Проверить подключение</button><button id="dbCompare" hidden>Сравнить с базой</button><output role="status" id="dbStatus"></output></div>

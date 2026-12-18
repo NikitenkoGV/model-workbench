@@ -1,24 +1,17 @@
 """Read schema metadata, plan additive changes and recheck before applying."""
-from contextlib import closing
+from contextlib import closing, suppress
 from pathlib import Path
 import re
 from deploy import sql_connection
 
-ENGINES = ('sqlite', 'duckdb', 'pg')
+from relational import DIALECTS, ReviewError, connector, empty, server_schema
 
 
-class ReviewError(Exception):
-    pass
-
-
-def quote(name):
-    if not name or '\0' in name:
+def quote(name, engine='pg'):
+    if not name or any(ord(char)<32 for char in name):
         raise ReviewError('Пустое имя или недопустимый символ.')
-    return '"' + name.replace('"', '""') + '"'
-
-
-def empty():
-    return dict(columns={}, primary=[], unique=[], foreign=[])
+    left,right = {'mysql':(chr(96),chr(96)),'mssql':('[',']')}.get(engine,('"','"'))
+    return left + name.replace(right,right*2) + right
 
 
 def sqlite_schema(db):
@@ -104,18 +97,38 @@ def normalized(typ, driver):
                 'timestamptz':'timestamp with time zone'}.get(typ,typ)
     if driver == 'duckdb':
         return {'int':'integer','text':'varchar','float':'float','double precision':'double'}.get(typ,typ)
+    if driver=='mysql':
+        typ = re.sub(r'^(bigint|smallint|int)\(\d+\)',r'\1',typ)
+        return {'integer':'int','boolean':'tinyint(1)'}.get(typ,typ)
+    if driver=='mssql':
+        return typ.replace('numeric(', 'decimal(').replace('integer','int')
+    if driver=='oracle':
+        return {'timestamp(6)':'timestamp'}.get(typ,re.sub(r'^number\((\d+),0\)$',r'number(\1)',typ))
+    if driver=='db2':
+        return {'int':'integer','character':'char'}.get(typ,typ)
+    if driver=='snowflake':
+        return {'integer':'number(38,0)','bigint':'number(38,0)','number(10)':'number(10,0)',
+                'number(19)':'number(19,0)','string':'varchar'}.get(typ,typ)
     return typ
 
 
-def names(fields):
-    return '(' + ', '.join(map(quote,fields)) + ')'
+TYPE = re.compile(r'(?:int|integer|smallint|tinyint|bigint|real|double(?: precision)?|float|boolean|bit|date|datetime2?|timestamp(?: with time zone)?|timestamptz|timestamp_ntz|seconddate|time|text|uuid|uniqueidentifier|jsonb?|bytea|blob|n?clob|super|variant|array|object|string|binary|(?:char|varchar2?|nvarchar|varbinary|raw|numeric|decimal|number)(?:\((?:max|\d+(?:,\d+)?)\))?)')
 
 
-def definition(col):
+def definition(col,driver):
     name, typ, required = col
-    if not re.fullmatch(r'(?:int|integer|smallint|bigint|real|double(?: precision)?|float|boolean|date|timestamp(?: with time zone)?|timestamptz|time|text|uuid|jsonb?|bytea|blob|(?:char|varchar|numeric|decimal)(?:\(\d+(?:,\d+)?\))?)',typ):
+    if not TYPE.fullmatch(typ):
         raise ReviewError('Проверьте тип поля '+name)
-    return quote(name)+' '+typ+(' NOT NULL' if required else '')
+    suffix = ' NOT NULL' if required else ' NULL' if driver in ('mssql','mysql') else ''
+    return quote(name,driver)+' '+typ+suffix
+
+
+def add_column(driver,table,col):
+    field = definition(col,driver)
+    if driver in ('oracle','hana'):
+        return 'ALTER TABLE '+table+' ADD ('+field+')'
+    keyword = ' ADD ' if driver in ('mssql','firebird','ingres') else ' ADD COLUMN '
+    return 'ALTER TABLE '+table+keyword+field
 
 
 def describe(kind, keys):
@@ -130,16 +143,30 @@ def describe(kind, keys):
     return ', '.join(group(fields)+' → '+parent+group(target) for fields,parent,target in keys)
 
 
-def compare(driver, desired, actual):
+def compare(driver, desired, actual, schema=None):
+    def ident(name):
+        return quote(name,driver)
+
+    def names(fields):
+        return '('+', '.join(map(ident,fields))+')'
+
+    def table_name(name):
+        return (ident(schema)+'.' if schema else '')+ident(name)
+
     statements, later, notes = [], [], []
     def lookup(options, name):
         if driver=='pg' or name in options:
             return name
-        return next((n for n in options if n.lower()==name.lower()),name)
+        matches = [n for n in options if n.casefold()==name.casefold()]
+        if len(matches)>1:
+            raise ReviewError('Неоднозначный регистр имени '+name)
+        return matches[0] if matches else name
 
     model = {t['name']:t for t in desired}
     if not model or len(model)!=len(desired):
         raise ReviewError('Проверьте имена таблиц.')
+    if driver!='pg' and len({n.casefold() for n in model})!=len(model):
+        raise ReviewError('Таблицы различаются только регистром.')
     extra = set(actual)
     for name, table in model.items():
         key = lookup(actual,name)
@@ -147,21 +174,26 @@ def compare(driver, desired, actual):
         prefix = name+' · '
         pk, uniques, refs = table['primary'],table['unique'],table['foreign']
         if key not in actual:
-            parts = [definition(c) for c in table['columns']]
+            parts = [definition((f,t,required or (driver in ('db2','mssql') and f in pk)),driver)
+                     for f,t,required in table['columns']]
             if pk:
                 parts.append('PRIMARY KEY '+names(pk))
             parts.extend('UNIQUE '+names(fields) for fields in uniques)
             for local,parent,remote in refs:
                 target = lookup(actual,parent)
+                if target in actual and actual[target]:
+                    remote = [lookup(actual[target]['columns'],f) for f in remote]
                 if target in actual and (not actual[target] or actual[target]['primary']!=remote):
                     raise ReviewError('Сначала проверьте первичный ключ '+parent+' для связи с '+name+'.')
-                fk = 'FOREIGN KEY '+names(local)+' REFERENCES '+quote(parent)+' '+names(remote)
-                if driver=='pg':
-                    later.append('ALTER TABLE '+quote(name)+' ADD '+fk)
+                fk = 'FOREIGN KEY '+names(local)+' REFERENCES '+table_name(target)+' '+names(remote)
+                if driver not in ('sqlite','duckdb'):
+                    later.append('ALTER TABLE '+table_name(name)+' ADD '+fk)
                 else:
                     parts.append(fk)
-            statements.append('CREATE TABLE '+quote(name)+' (\n  '+',\n  '.join(parts)+'\n)')
+            statements.append('CREATE TABLE '+table_name(name)+' (\n  '+',\n  '.join(parts)+'\n)')
             continue
+        if key!=name and driver not in ('sqlite','duckdb','mssql'):
+            notes.append(prefix+'в каталоге имя записано как '+key+'. Проверьте регистр.')
         existing = actual[key]
         if not existing:
             notes.append(prefix+'имя занято другим объектом')
@@ -186,7 +218,7 @@ def compare(driver, desired, actual):
                 if required or field in protected:
                     notes.append(label+'новое обязательное или ключевое поле требует ручной миграции')
                 else:
-                    statements.append('ALTER TABLE '+quote(name)+' ADD COLUMN '+definition(col))
+                    statements.append(add_column(driver,table_name(key),col))
                 continue
             before,mandatory,generated = columns[old]
             if normalized(typ,driver)!=normalized(before,driver):
@@ -201,19 +233,20 @@ def compare(driver, desired, actual):
 
 
 def migrate(plan, dsn, expected=None):
-    driver = plan['key']
-    if driver not in ENGINES or driver!=plan['driver']:
-        raise ReviewError('Сравнение доступно для SQLite, DuckDB и PostgreSQL.')
+    driver = DIALECTS.get(plan['key'])
+    if not driver or connector(driver)!=plan['driver']:
+        raise ReviewError('Проверьте соответствие профиля и драйвера.')
+    qualifier = None
     writing = expected is not None
-    if driver!='pg' and not Path(dsn).expanduser().is_file():
+    if driver in ('sqlite','duckdb') and not Path(dsn).expanduser().is_file():
         raise ReviewError('Файл БД отсутствует. Для первой установки используйте «Проверить подключение».')
-    with closing(sql_connection(driver,dsn,writing)) as db:
+    with closing(sql_connection(connector(driver),dsn,writing)) as db:
         try:
             if driver=='sqlite':
                 db.execute('BEGIN IMMEDIATE' if writing else 'BEGIN')
                 label = str(Path(dsn).expanduser().resolve())
                 actual = sqlite_schema(db)
-            else:
+            elif driver in ('pg','duckdb'):
                 if driver=='pg':
                     db.execute("SET LOCAL lock_timeout='5s'")
                 else:
@@ -223,17 +256,33 @@ def migrate(plan, dsn, expected=None):
                     raise ReviewError('Нет текущей схемы.')
                 label = str(database)+'.'+schema
                 actual = catalog_schema(db,driver)
-            commands,notes = compare(driver,plan['schema'],actual)
+            else:
+                label,qualifier,actual = server_schema(db,driver)
+            commands,notes = compare(driver,plan['schema'],actual,qualifier)
             snapshot = (label,actual,commands,notes)
             if writing:
                 if expected!=snapshot or not commands:
                     raise ReviewError('Схема изменилась. Сравните её заново.')
-                for statement in commands:
-                    db.execute(statement)
-                db.commit()
+                completed = 0
+                try:
+                    if driver in ('sqlite','duckdb','pg'):
+                        for statement in commands:
+                            db.execute(statement)
+                    else:
+                        with closing(db.cursor()) as cursor:
+                            for statement in commands:
+                                cursor.execute(statement)
+                                completed += 1
+                    db.commit()
+                except Exception as exc:
+                    if driver not in ('sqlite','duckdb','pg'):
+                        raise ReviewError(f'Выполнено команд до ошибки: {completed} из {len(commands)}. '
+                                          'Возможна частичная фиксация. Сравните схему заново.') from exc
+                    raise
             else:
                 db.rollback()
             return snapshot
         except Exception:
-            db.rollback()
+            with suppress(Exception):
+                db.rollback()
             raise

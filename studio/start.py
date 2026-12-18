@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from deploy import run, failure
 from migration import migrate, ReviewError
+from relational import DIALECTS
 
 ROOT = Path(__file__).resolve().parent
 LOCK = Lock()
@@ -73,8 +74,9 @@ class Handler(BaseHTTPRequestHandler):
                     ticket = secrets.token_urlsafe(20)
                     if self.path=='/compare':
                         snapshot = migrate(plan,dsn)
-                        label,_,commands,notes = snapshot
-                        answer = dict(label=label,commands=commands,notes=notes,ticket=ticket if commands else None)
+                        label,objects,commands,notes = snapshot
+                        answer = dict(label=label,commands=commands,notes=notes,ticket=ticket if commands else None,
+                                      tables=sum(obj is not None for obj in objects.values()))
                     else:
                         snapshot = None
                         answer = dict(label=run(plan,dsn),ticket=ticket)
@@ -103,8 +105,12 @@ if __name__=='__main__':
     if not dsn:
         if args.profile in ('sqlite','duckdb'):
             dsn = str(Path.cwd()/('workbench.'+args.profile))
-        elif args.profile in ('pg','mysql','clickhouse'):
-            profile = args.profile
+        elif DIALECTS.get(args.profile)=='oracle':
+            service = input('Сервис Oracle (host:port/service_name) ').strip()
+            user = input('Пользователь ').strip()
+            dsn = json.dumps(dict(dsn=service,user=user,password=getpass.getpass('Пароль: ')))
+        elif DIALECTS.get(args.profile) in ('pg','mysql') or args.profile=='clickhouse':
+            profile = DIALECTS.get(args.profile,args.profile)
             server_name = input('Сервер [localhost] ').strip() or 'localhost'
             remote = server_name not in ('localhost','127.0.0.1','::1')
             default = {'pg':5432,'mysql':3306,'clickhouse':8443 if remote else 8123}[profile]
