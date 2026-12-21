@@ -168,6 +168,12 @@ function displayDesign(cell){
   $('fontColor').value=d.color||s.fontColor||'#203633';
   weights.forEach((id,i)=>$(id).setAttribute('aria-pressed',String(!!((d.weight??s.fontStyle??0)&(1<<i)))));
   const links=designSelection().filter(isLink);
+  $('captionTools').hidden=!links.length;
+  if(links.length){
+    const count=links.filter(captionInfo).length;
+    $('captionActions').hidden=!count;
+    $('captionHint').textContent=count?'Подписей для перемещения · '+count+'. Положительные значения сдвигают вправо и вниз.':'Сначала задайте текст связи.';
+  }
   $('strokeTools').hidden=!links.length;
   if(links.length){
     const first=links[0],style=linkStyle(first);
@@ -269,7 +275,6 @@ function routeLink(c,mode,operation){
       g.points=pts.slice(1,-1).map(p=>new mxPoint(p.x,p.y));
     }
   }else g.points=null;
-  if(operation==='reset'){g.x=g.y=0;g.offset=null}
   graph.model.setGeometry(c,g);
   setDesign(c,operation==='reset'?{mode:undefined,start:undefined,end:undefined}:{mode});
 }
@@ -423,7 +428,136 @@ function arrange(mode,gap,selectedOnly=false){
   $('fit').click();
   displayDesign(designSelection()[0]);
 }
+// All coordinates below are in diagram units, independent of the current zoom.
+function captionInfo(c){
+  if(!isLink(c))return;
+  if(modeler){
+    const l=c.label;
+    if(!l||l.hidden||!c.businessObject.name?.trim())return;
+    return {c,x:l.x+l.width/2,y:l.y+l.height/2,w:l.width,h:l.height};
+  }
+  const graph=diagram.graph,{scale,translate}=graph.view;
+  const box=graph.view.getState(c)?.text?.boundingBox;
+  if(!box||!String(graph.getLabel(c)||'').trim())return;
+  return {c,x:(box.x+box.width/2)/scale-translate.x,y:(box.y+box.height/2)/scale-translate.y,
+    w:box.width/scale,h:box.height/scale};
+}
+function captionPath(c){
+  if(modeler)return c.waypoints;
+  const view=diagram.graph.view;
+  return (view.getState(c)?.absolutePoints||[]).filter(Boolean).map(p=>({
+    x:p.x/view.scale-view.translate.x,y:p.y/view.scale-view.translate.y
+  }));
+}
+function alongPath(points,ratio){
+  const lengths=points.slice(1).map((p,i)=>Math.hypot(p.x-points[i].x,p.y-points[i].y));
+  let distance=lengths.reduce((sum,n)=>sum+n,0)*ratio;
+  for(let i=0;i<lengths.length;i++){
+    const len=lengths[i],p=points[i],q=points[i+1];
+    if(distance<=len&&len)return {x:p.x+(q.x-p.x)*distance/len,y:p.y+(q.y-p.y)*distance/len};
+    distance-=len;
+  }
+  return points.at(-1);
+}
+function crossesCaption(a,b,box){
+  let low=0,high=1;
+  for(const [axis,size] of [['x','w'],['y','h']]){
+    const delta=b[axis]-a[axis],offset=box[axis]-a[axis],half=box[size]/2+3;
+    if(!delta){if(Math.abs(offset)>half)return false;continue}
+    const u=(offset-half)/delta,v=(offset+half)/delta;
+    low=Math.max(low,Math.min(u,v));high=Math.min(high,Math.max(u,v));
+    if(low>high)return false;
+  }
+  return true;
+}
+function arrangeCaptions(selected){
+  const boxes=[],segments=[],moving=new Set(selected.map(l=>l.c));
+  for(const c of diagramItems()){
+    if(isLink(c)){
+      const path=captionPath(c);
+      for(let i=1;i<path.length;i++)segments.push([path[i-1],path[i]]);
+      const label=captionInfo(c);
+      if(label&&!moving.has(c))boxes.push(label);
+    }else if(!['bpmn:Participant','bpmn:Lane','bpmn:SubProcess'].includes(c.type)&&c.notationType!=='boundary'){
+      const {x,y,width:w,height:h}=bounds(c);
+      boxes.push({x:x+w/2,y:y+h/2,w,h});
+    }
+  }
+  let crowded=0;
+  const moves=selected.map(label=>{
+    let best=null,score=Infinity;
+    const path=captionPath(label.c);
+    for(const ratio of [.5,.35,.65,.2,.8]){
+      const p=alongPath(path,ratio);
+      if(!p)continue;
+      for(const gap of [8,24,44]){
+        const dx=label.w/2+gap,dy=label.h/2+gap;
+        for(const [x,y] of [[0,-dy],[0,dy],[dx,0],[-dx,0],[dx,-dy],[-dx,-dy],[dx,dy],[-dx,dy]]){
+          const box={...label,ratio,x:p.x+x,y:p.y+y};
+          let cost=Math.abs(ratio-.5)*60+Math.hypot(x,y);
+          if(cost>=score)continue;
+          if(box.x<box.w/2||box.y<box.h/2)cost+=10000;
+          for(const other of boxes){
+            if(Math.abs(box.x-other.x)<(box.w+other.w)/2+5&&
+               Math.abs(box.y-other.y)<(box.h+other.h)/2+5)cost+=10000;
+            if(cost>=score)break;
+          }
+          if(cost>=score)continue;
+          for(const [a,b] of segments){
+            if(crossesCaption(a,b,box))cost+=1000;
+            if(cost>=score)break;
+          }
+          if(cost<score){score=cost;best=box}
+        }
+      }
+    }
+    if(score>=1000)crowded++;
+    boxes.push(best||label);
+    return best||label;
+  });
+  if(crowded)status('Не всем подписям хватило места. Проверьте пересечения · '+crowded);
+  return moves;
+}
+function moveCaptions(action){
+  const labels=designSelection().map(captionInfo).filter(Boolean);
+  if(!labels.length)return;
+  const dx=$('captionX').valueAsNumber,dy=$('captionY').valueAsNumber;
+  if(action==='shift'&&![dx,dy].every(n=>Number.isFinite(n)&&Math.abs(n)<=10000))
+    return status('Укажите оба смещения от −10 000 до 10 000.');
+  const targets=action==='auto'?arrangeCaptions(labels):labels.map(l=>{
+    if(action==='shift')return {x:l.x+dx,y:l.y+dy};
+    return alongPath(captionPath(l.c),Number(action))||l;
+  });
+  editDesign(()=>labels.forEach((l,i)=>{
+    const x=Math.round(targets[i].x-l.x),y=Math.round(targets[i].y-l.y);
+    if(modeler){
+      if(!x&&!y)return;
+      const shape=l.c.label;
+      modeler.get('modeling').moveShape(shape,{x,y},shape.parent,{layout:false,autoResize:false});
+    }else{
+      const g=l.c.geometry.clone();
+      if(action==='shift'){
+        g.offset=new mxPoint((g.offset?.x||0)+x,(g.offset?.y||0)+y);
+      }else{
+        // Anchor to a fraction of the route so labels follow future endpoint moves.
+        const view=diagram.graph.view,state=view.getState(l.c);
+        const old=view.getPoint(state,g);
+        g.x=2*(targets[i].ratio??(action==='auto' ? 0.5 : Number(action)))-1;
+        g.y=0;g.offset=null;
+        if(action==='auto'){
+          const anchor=view.getPoint(state,g);
+          g.offset=new mxPoint(Math.round(x+(old.x-anchor.x)/view.scale),
+            Math.round(y+(old.y-anchor.y)/view.scale));
+        }
+      }
+      diagram.graph.model.setGeometry(l.c,g);
+    }
+  }));
+}
+
 function setupDesign(){
+  for(const button of $('captionTools').querySelectorAll('[data-caption]'))
+    button.onclick=()=>moveCaptions(button.dataset.caption);
   document.addEventListener('keydown',e=>{
     if(!diagram||e.defaultPrevented||e.metaKey||e.ctrlKey||e.altKey||document.querySelector('dialog[open]')||
        e.target.matches('input,textarea,select,[contenteditable=true]'))return;

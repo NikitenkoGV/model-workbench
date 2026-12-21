@@ -186,3 +186,7 @@ dialog h2{margin:0}.trace-hint,#traceSummary,.trace-note{color:#52675f}.trace-co
 #strokeTools select,#strokeTools button{display:block;width:100%;margin-top:5px}
 #strokeTools input{height:33px;padding:2px;margin-top:5px;cursor:pointer}
 #strokeHint{font-size:12px;line-height:1.4;margin:7px 0;color:#52675f}
+
+#captionHint{font-size:12px;line-height:1.45;color:#52675f;margin:6px 0}
+#captionActions>button{width:100%;margin-top:5px}
+#captionActions .designRow button{align-self:stretch}

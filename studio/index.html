@@ -33,6 +33,14 @@
 <p id="strokeHint"></p>
 <button id="linkPeers"></button><button id="linkReset">Вернуть стиль по нотации</button>
 </details>
+<details id="captionTools"><summary>Положение подписи</summary>
+<p id="captionHint"></p>
+<div id="captionActions">
+<div class="designRow"><button data-caption="0.2">Ближе к началу</button><button data-caption="0.5">В центр</button><button data-caption="0.8">Ближе к концу</button></div>
+<div class="designRow"><label>Сдвиг X<input type="number" id="captionX" value="0" min="-10000" max="10000"></label><label>Сдвиг Y<input type="number" id="captionY" value="-15" min="-10000" max="10000"></label></div>
+<button data-caption="shift">Сдвинуть подпись</button>
+<button data-caption="auto">Подобрать свободное место</button>
+</div></details>
 <details id="lineTools" open><summary>Маршрут стрелки</summary>
 <select id="routeMode" aria-label="Маршрут стрелки"><option value="auto">Автоматический</option><option value="manual">Ручные изгибы</option><option value="straight">Прямая</option></select>
 <div id="ports" class="designRow"><label>Выход<select id="lineStart"></select></label><label>Вход<select id="lineEnd"></select></label></div>
