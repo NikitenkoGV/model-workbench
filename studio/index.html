@@ -95,6 +95,15 @@
 <dialog id="searchDialog" aria-labelledby="searchTitle">
 <div class="trace-heading"><h2 id="searchTitle">Поиск по проекту</h2><button id="closeSearch">Закрыть</button></div>
 <input id="projectQuery" type="search" aria-label="Поиск по проекту" placeholder="Диаграмма, элемент, поле или требование">
+<div class="searchFilters">
+<select id="queryDoc" aria-label="Область поиска"></select>
+<select id="queryType" aria-label="Тип результата">
+<option value="">Все объекты</option><option value="sheet">Диаграммы</option>
+<option value="node">Фигуры и таблицы</option><option value="edge">Связи</option>
+<option value="field">Поля</option><option value="PK">Первичные ключи (PK)</option>
+<option value="FK">Внешние ключи (FK)</option><option value="rule">Требования</option>
+</select><button id="queryClear">Сбросить</button></div>
+<p class="trace-note">Ищите по двум концам связи или коду требования. Несколько слов можно вводить в любом порядке.</p>
 <p id="projectCount" class="trace-note" role="status"></p><div id="projectResults"></div>
 </dialog>
 <dialog id="attributeDialog" aria-labelledby="attributeTitle">

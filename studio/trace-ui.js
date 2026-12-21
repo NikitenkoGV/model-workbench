@@ -28,18 +28,21 @@ function renderTraceInspector(cell){
   $('newLinked').onclick=()=>editRequirement(null,link);
 }
 function visitTraceElements(d,visitElement){
-  function add(path,elementId,label,type){
-    visitElement({docId:d.id,path,elementId},label,type);
+  function add(path,elementId,label,type,ends){
+    visitElement({docId:d.id,path,elementId},label,type,ends);
   }
   if(d.kind==='bpmn'){
     const xml=new DOMParser().parseFromString(d.data,'application/xml');
     const ns='http://www.omg.org/spec/BPMN/20100524/DI';
+    const connections=new Set(Array.from(xml.getElementsByTagNameNS(ns,'BPMNEdge'),n=>n.getAttribute('bpmnElement')));
     const visible=new Set(['BPMNShape','BPMNEdge'].flatMap(t=>Array.from(xml.getElementsByTagNameNS(ns,t),n=>n.getAttribute('bpmnElement'))));
     for(const n of xml.getElementsByTagNameNS('http://www.omg.org/spec/BPMN/20100524/MODEL','*')){
       const id=n.getAttribute('id');
       if(visible.has(id)){
         const type=n.localName[0].toUpperCase()+n.localName.slice(1);
-        add([],id,n.getAttribute('name')||n.getElementsByTagNameNS(n.namespaceURI,'text')[0]?.textContent||bpmnNames[type]||type,bpmnNames[type]||type);
+        const ends=connections.has(id)?['sourceRef','targetRef'].map(key=>
+          n.getAttribute(key)||n.getElementsByTagNameNS(n.namespaceURI,key)[0]?.textContent?.trim()):null;
+        add([],id,n.getAttribute('name')||n.getElementsByTagNameNS(n.namespaceURI,'text')[0]?.textContent||bpmnNames[type]||type,bpmnNames[type]||type,ends);
       }
     }
   }else{
@@ -48,7 +51,7 @@ function visitTraceElements(d,visitElement){
         add(path,n.id,prefix+(n.code?n.code+' · ':'')+(n.label.split('\n')[0]||shapes[n.type].label),shapes[n.type].label);
         if(n.child)visit(n.child,[...path,n.id],prefix+n.code+' / ');
       }
-      for(const e of sheet.edges)add(path,e.id,prefix+(e.label||lines[e.type].label),lines[e.type].label);
+      for(const e of sheet.edges)add(path,e.id,prefix+(e.label||lines[e.type].label),lines[e.type].label,[e.from,e.to]);
     };
     visit(d.data,[],'');
   }

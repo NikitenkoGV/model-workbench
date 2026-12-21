@@ -298,58 +298,114 @@ function relatedItems(cell){
   }
 }
 
+function projectSearchIndex(){
+  const results=[],references=new Map();
+  function add(kind,docs,label,context,go,extra=[],keys=[]){
+    const search=[label,context,...extra].join(' ').toLocaleLowerCase();
+    results.push({kind,docs,label,context,go,search,keys});
+  }
+  for(const d of documents){
+    add('sheet',[d.id],d.name,modeName(d.kind),()=>{
+      document.body.classList.remove('library-open','inspector-open');
+      if(d!==current||pathIds.length)enqueue(()=>mount(d));
+    });
+  }
+  for(const rule of requirements){
+    for(const link of rule.links){
+      const key=traceKey(link);
+      if(!references.has(key))references.set(key,[]);
+      references.get(key).push(rule.code);
+    }
+    add('rule',rule.links.map(l=>l.docId),rule.code+' · '+rule.title,
+      'Требование · '+rule.state,()=>openRegistry(rule.id),[rule.acceptance]);
+  }
+  for(const d of documents){
+    const entries=[],names=new Map();
+    visitTraceElements(d,(link,label,type,ends)=>{
+      entries.push({link,label,type,ends});
+      names.set(traceKey(link),label);
+    });
+    for(const {link,label,type,ends} of entries){
+      const refs=references.get(traceKey(link))||[];
+      const endpoints=ends?.map(elementId=>names.get(traceKey({...link,elementId}))||elementId||'…');
+      const context=[d.name,type,endpoints?.join(' → '),...refs].filter(Boolean).join(' · ');
+      add(ends?'edge':'node',[d.id],label,context,()=>jumpTrace(link),[link.elementId,...(ends||[])]);
+    }
+    if(!isPhysical(d.kind))continue;
+    for(const table of d.data.nodes){
+      const [name,...lines]=table.label.split('\n');
+      for(const [index,line] of lines.entries()){
+        if(!line.trim())continue;
+        const field=parseTableField(line);
+        const link={docId:d.id,path:[],elementId:table.id};
+        const context=[d.name,field.key,field.type].filter(Boolean).join(' · ');
+        add('field',[d.id],name+'.'+field.name,context,()=>jumpTrace(link,index),[],field.key.split(', '));
+      }
+    }
+  }
+  return results;
+}
+
+function markSearchText(element,text,words){
+  const lower=text.toLocaleLowerCase();
+  let start=0;
+  while(start<text.length){
+    let pos=-1,length=0;
+    for(const word of words){
+      const at=lower.indexOf(word,start);
+      if(at>=0&&(pos<0||at<pos||at===pos&&word.length>length)){pos=at;length=word.length}
+    }
+    if(pos<0)break;
+    element.append(text.slice(start,pos),traceElement('mark',text.slice(pos,pos+length)));
+    start=pos+length;
+  }
+  element.append(text.slice(start));
+}
+
 function openProjectSearch(){
   enqueue(async()=>{
     await flush();
-    const results=[];
-    function add(label,context,keywords,go){
-      results.push({label,context,search:[label,context,...keywords].join(' ').toLocaleLowerCase(),go});
-    }
-    for(const d of documents){
-      add(d.name,modeName(d.kind),[],()=>{
-        document.body.classList.remove('library-open','inspector-open');
-        if(d!==current||pathIds.length)enqueue(()=>mount(d));
-      });
-    }
-    for(const rule of requirements){
-      add(rule.code+' · '+rule.title,'Требование · '+rule.state,[rule.acceptance],()=>openRegistry(rule.id));
-    }
-    for(const d of documents){
-      visitTraceElements(d,(link,label,type)=>{
-        add(label,d.name+' · '+type,[link.elementId],()=>jumpTrace(link));
-      });
-      if(isPhysical(d.kind)){
-        for(const table of d.data.nodes){
-          const [name,...lines]=table.label.split('\n');
-          for(const [index,line] of lines.entries()){
-            if(!line.trim())continue;
-            const field=parseTableField(line);
-            const link={docId:d.id,path:[],elementId:table.id};
-            add(name+'.'+field.name,d.name+' · '+field.type,[field.key],()=>jumpTrace(link,index));
-          }
-        }
-      }
-    }
-    const input=$('projectQuery'),list=$('projectResults');
-    input.value='';
-    let limit=40;
+    const results=projectSearchIndex();
+    const input=$('projectQuery'),list=$('projectResults'),scope=$('queryDoc'),type=$('queryType');
+    scope.replaceChildren(new Option('Весь проект',''),...documents.map(d=>
+      new Option((d===current?'Текущая · ':'')+d.name,d.id)));
+    let limit;
     function render(){
-      const words=input.value.toLocaleLowerCase().trim().split(/\s+/);
-      const found=results.filter(item=>words.every(word=>item.search.includes(word)));
-      $('projectCount').textContent='Найдено '+found.length;
+      const query=input.value.toLocaleLowerCase().trim();
+      const words=[...new Set(query.split(/\s+/).filter(Boolean))];
+      const found=results.filter(item=>(!scope.value||item.docs.includes(scope.value))&&
+        (!type.value||item.kind===type.value||item.keys.includes(type.value))&&
+        words.every(word=>item.search.includes(word)));
+      if(query){
+        const rank=item=>{
+          const name=item.label.toLocaleLowerCase();
+          return name===query?0:name.startsWith(query)?1:name.includes(query)?2:3;
+        };
+        found.sort((a,b)=>rank(a)-rank(b));
+      }
+      $('projectCount').textContent=found.length?'Найдено · '+found.length:'Совпадений нет. Измените запрос или сбросьте фильтры.';
       list.replaceChildren();
       for(const item of found.slice(0,limit)){
-        const button=traceButton(item.label,()=>{
+        const button=traceButton('',()=>{
           $('searchDialog').close();
           item.go();
         });
-        button.append(traceElement('small',item.context));
+        markSearchText(button,item.label,words);
+        const small=traceElement('small','');
+        markSearchText(small,item.context,words);
+        button.append(small);
         list.append(button);
       }
-      if(found.length>limit)list.append(traceButton('Показать ещё',()=>{limit+=40;render()}));
+      if(found.length>limit)list.append(traceButton('Показать ещё',()=>{
+        const next=limit;limit+=40;render();list.children[next]?.focus();
+      }));
     }
-    input.oninput=()=>{limit=40;render()};
+    function refresh(){limit=40;render();list.scrollTop=0}
+    function reset(){scope.value=type.value=input.value='';refresh();input.focus()}
+    input.oninput=scope.onchange=type.onchange=refresh;
+    $('queryClear').onclick=reset;
     input.onkeydown=event=>{
+      if(event.isComposing)return;
       if(event.key==='Enter')list.firstElementChild?.click();
       if(event.key==='ArrowDown'){event.preventDefault();list.firstElementChild?.focus()}
     };
@@ -360,8 +416,7 @@ function openProjectSearch(){
         else (event.target.previousElementSibling||input).focus();
       }
     };
-    render();
     $('searchDialog').showModal();
-    input.focus();
+    reset();
   });
 }

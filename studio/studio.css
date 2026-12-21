@@ -203,3 +203,10 @@ dialog h2{margin:0}.trace-hint,#traceSummary,.trace-note{color:#52675f}.trace-co
 #mapView:active,#mapView:active #mapFrame{cursor:grabbing}
 #mapClose{position:absolute;top:2px;right:2px;font:18px/1 Arial;background:white;width:22px;height:22px;padding:0;border-radius:6px;color:#23483f}
 @media(max-height:550px){#overview{width:min(148px,40%)}}
+
+.searchFilters{display:grid;grid-template-columns:1fr 1fr auto;gap:7px;margin-top:8px}
+.searchFilters select{width:100%;min-width:0;text-overflow:ellipsis}
+#projectResults{max-height:46dvh}
+#projectResults mark{background:#ffedab;color:inherit;border-radius:2px}
+#projectResults button:focus-visible{background:#e8f6f0}
+@media(max-width:540px){.searchFilters{grid-template-columns:1fr auto}.searchFilters select:first-child{grid-column:1/-1}}
