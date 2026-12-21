@@ -74,8 +74,9 @@ function registerSemanticShapes(){
   });
   framed('keyParts',mxRectangleShape,function(c,x,y,w,h){
     const keys=String(this.state.cell.value).split('\n').slice(1).filter(row=>/^PK\b/i.test(row)).length;
-    const split=Math.min(h-3,24+keys*17);
-    c.begin();c.moveTo(x,y+24);c.lineTo(x+w,y+24);
+    const line=Math.round(this.state.style.fontSize*1.2),top=7+line;
+    const split=Math.min(h-3,top+keys*line);
+    c.begin();c.moveTo(x,y+top);c.lineTo(x+w,y+top);
     if(keys){c.moveTo(x,y+split);c.lineTo(x+w,y+split)}c.stroke();
   });
   framed('icomBox',mxRectangleShape,function(c,x,y,w,h){
@@ -85,8 +86,9 @@ function registerSemanticShapes(){
   framed('classParts',mxRectangleShape,function(c,x,y,w,h){
     const rows=String(this.state.cell.value).split('\n');
     const operations=rows.findIndex((line,i)=>i>0 && /^[^:]*\(/.test(line));
-    c.begin();c.moveTo(x,y+24);c.lineTo(x+w,y+24);
-    if(operations>0){const split=y+7+operations*17;c.moveTo(x,split);c.lineTo(x+w,split)}
+    const line=Math.round(this.state.style.fontSize*1.2);
+    c.begin();c.moveTo(x,y+7+line);c.lineTo(x+w,y+7+line);
+    if(operations>0){const split=y+7+operations*line;c.moveTo(x,split);c.lineTo(x+w,split)}
     c.stroke();
   });
   function Participation(){mxConnector.call(this)}
@@ -95,7 +97,7 @@ function registerSemanticShapes(){
     const a=pts[0],b=pts[pts.length-1],len=Math.hypot(b.x-a.x,b.y-a.y)||1;
     const dx=2.3*(b.y-a.y)/len,dy=2.3*(a.x-b.x)/len;
     c.begin();
-    for(const sign of [-1,1]){c.moveTo(a.x+sign*dx,a.y+sign*dy);c.lineTo(b.x+sign*dx,b.y+sign*dy)}
+    for(const sign of [-1,1]){c.moveTo(a.x+sign*dx,a.y+sign*dy);for(const p of pts.slice(1))c.lineTo(p.x+sign*dx,p.y+sign*dy)}
     c.stroke();
   };
   mxCellRenderer.registerShape('participationLines',Participation);

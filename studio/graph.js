@@ -18,7 +18,8 @@ function registerNotationShapes() {
   mxUtils.extend(Compartments,mxRectangleShape);
   Compartments.prototype.paintVertexShape=function(canvas,x,y,w,h){
     mxRectangleShape.prototype.paintVertexShape.call(this,canvas,x,y,w,h);
-    canvas.begin();canvas.moveTo(x,y+24);canvas.lineTo(x+w,y+24);canvas.stroke();
+    const top=7+Math.round(this.state.style.fontSize*1.2);
+    canvas.begin();canvas.moveTo(x,y+top);canvas.lineTo(x+w,y+top);canvas.stroke();
   };
   mxCellRenderer.registerShape('boxParts',Compartments);
   for(const name of ['one','zeroOne','many','zeroMany']){
@@ -46,10 +47,10 @@ function createGraph(container,kind,documentData,onChange,onSelect,edgeKind,tool
   graph.setHtmlLabels(false);graph.setAllowDanglingEdges(false);graph.setConnectable(true);
   graph.setMultigraph(true);graph.setCellsCloneable(false);graph.setPanning(true);
   graph.panningHandler.useLeftButtonForPanning=false;
-  graph.setCellsDisconnectable(false);graph.setDropEnabled(false);
+  graph.setCellsDisconnectable(true);graph.setDisconnectOnMove(false);graph.setDropEnabled(false);
   graph.setTooltips(true);new mxRubberband(graph);graph.maximumZoomFactor=1.2;
   const model=graph.getModel(),parent=graph.getDefaultParent(),history=new mxUndoManager(80);
-  const vertexStyle=(type,color)=>'whiteSpace=wrap;fontFamily=Arial;fontSize=14;fontColor=#203633;strokeWidth=1.5;strokeColor=#375d57;fillColor=#f4fbf7;'+shapes[type].style+';'+(color?'fillColor='+color+';':'');
+  const vertexStyle=(type,color)=>'whiteSpace=wrap;fontFamily=Arial;fontSize=14;fontColor=#203633;strokeWidth=1.5;strokeColor=#375d57;'+shapes[type].style.replace(/fillColor=[^;]*/g,'')+';fillColor='+(color||/fillColor=([^;]+)/.exec(shapes[type].style)?.[1]||'#f4fbf7')+';';
   function connectionStyle(type,a,b,level){
     let style='edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#46605d;strokeWidth=1.6;fontFamily=Arial;fontSize=12;fontColor=#203633;labelBackgroundColor=#ffffff;jettySize=16;'+lines[type].style+';';
     if(kind==='sequence' && a && b){
@@ -69,6 +70,7 @@ function createGraph(container,kind,documentData,onChange,onSelect,edgeKind,tool
     const y=Math.max(a.y,b.y)+55+(c.level||0)*36;
     return {...style,exitY:Math.min(.97,(y-a.y)/a.height),entryY:Math.min(.97,(y-b.y)/b.height)};
   };
+  installGraphDesign(graph);
   const originalLabel=graph.convertValueToString.bind(graph);
   graph.convertValueToString=c=>{
     const meta=semanticValues(kind,c);
@@ -82,12 +84,23 @@ function createGraph(container,kind,documentData,onChange,onSelect,edgeKind,tool
   function styleFor(c,values){
     const base=c.vertex?vertexStyle(c.notationType,graph.getCellStyle(c).fillColor):
       connectionStyle(c.notationType,c.source,c.target,c.level);
-    return base+semanticStyle(kind,c,values);
+    return base+semanticStyle(kind,c,values)+designStyle(readDesign(c));
   }
   function applyMeta(c,changes){
     const values=Object.assign(semanticValues(kind,c),changes);
     model.setStyle(c,styleFor(c,values));
   }
+  graph.addListener(mxEvent.CONNECT_CELL,(_,event)=>{
+    const edge=event.getProperty('edge'),terminal=event.getProperty('terminal');
+    if(!terminal||!edge.notationType)return;
+    if(terminal!==event.getProperty('previous')&&(edge.mapping||edge.crowRanges)){
+      model.execute({mapping:undefined,ranges:undefined,execute(){
+        [edge.mapping,this.mapping]=[this.mapping,edge.mapping];
+        [edge.crowRanges,this.ranges]=[this.ranges,edge.crowRanges];
+      }});
+    }
+    applyMeta(edge,{});
+  });
   function nextCode(){
     const used=new Set(graph.getChildVertices(parent).map(c=>c.code));
     if(!pageCode && !used.has('A0'))return 'A0';
@@ -128,11 +141,17 @@ function createGraph(container,kind,documentData,onChange,onSelect,edgeKind,tool
       for(const n of documentData.nodes){
         const node=insertNode(n.type,n.label,n.x,n.y,n.w,n.h,n.id,n.color,n.meta,n.code,n.child);
         node.constraints=n.constraints;
+        node.style+=designStyle(n.design);
         lookup.set(n.id,node);
       }
       for(const e of documentData.edges){
         const c=insertLink(e.type,lookup.get(e.from),lookup.get(e.to),e.label,e.id,e.level,e.meta);
         c.mapping=e.mapping;
+        c.style+=designStyle(e.design);
+        if(e.caption){
+          c.geometry.x=e.caption.x;c.geometry.y=e.caption.y;
+          c.geometry.offset=new mxPoint(e.caption.dx,e.caption.dy);
+        }
         if(kind==='idef1x')c.crowRanges=e.crowRanges;
         if(e.points?.length)c.geometry.points=e.points.map(p=>new mxPoint(p.x,p.y));
       }
@@ -154,8 +173,8 @@ function createGraph(container,kind,documentData,onChange,onSelect,edgeKind,tool
   };
   function snapshot(){
     return {database:isPhysical(kind)?documentData?.database||'pg':undefined,nodes:graph.getChildVertices(parent).map(c=>({
-      id:c.id,type:c.notationType,label:c.value,constraints:c.constraints,meta:semanticValues(kind,c),code:c.code,child:c.child,x:c.geometry.x,y:c.geometry.y,w:c.geometry.width,h:c.geometry.height,color:graph.getCellStyle(c).fillColor
-    })),edges:graph.getChildEdges(parent).map(c=>({id:c.id,type:c.notationType,label:c.value,meta:semanticValues(kind,c),from:c.source.id,to:c.target.id,mapping:c.mapping,crowRanges:c.crowRanges,level:c.level,points:c.geometry.points?.map(({x,y})=>({x,y}))}))};
+      id:c.id,design:readDesign(c),type:c.notationType,label:c.value,constraints:c.constraints,meta:semanticValues(kind,c),code:c.code,child:c.child,x:c.geometry.x,y:c.geometry.y,w:c.geometry.width,h:c.geometry.height,color:graph.getCellStyle(c).fillColor
+    })),edges:graph.getChildEdges(parent).map(c=>({id:c.id,design:readDesign(c),caption:edgeCaption(c.geometry),type:c.notationType,label:c.value,meta:semanticValues(kind,c),from:c.source.id,to:c.target.id,mapping:c.mapping,crowRanges:c.crowRanges,level:c.level,points:c.geometry.points?.map(({x,y})=>({x,y}))}))};
   }
   function exportSVG(){
     const bounds=graph.getGraphBounds(),s=graph.view.scale;
@@ -190,7 +209,7 @@ function createGraph(container,kind,documentData,onChange,onSelect,edgeKind,tool
           model.execute({previous:level,execute(){
             const old=edge.level;edge.level=this.previous;this.previous=old;
           }});
-          model.setStyle(edge,connectionStyle(edge.notationType,edge.source,edge.target,level));
+          model.setStyle(edge,connectionStyle(edge.notationType,edge.source,edge.target,level)+designStyle(readDesign(edge)));
         });
       }finally{model.endUpdate()}
       graph.refresh();onSelect(cell);

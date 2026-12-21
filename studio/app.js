@@ -53,6 +53,7 @@ async function flush() {
     persist()}
 }
 function changed(){
+  if(diagram)displayDesign(diagram.graph.getSelectionCell());
   showIssues();refreshFinder();
   clearTimeout(pending);
   pending=setTimeout(()=>enqueue(flush),0);
@@ -70,6 +71,7 @@ function options(){
   $('documents').value=current.id;
 }
 function selection(cell) {
+  displayDesign(cell);
   renderTraceInspector(cell);describeSelection(cell);semanticInspector(current?.kind,cell);
   if(cell?.notationType==='table')tableFields(cell);
   const b=modeler?cell?.businessObject:null;
@@ -100,6 +102,7 @@ function checkGraph(kind,data) {
        (n.color!=null && !/^(#[a-f0-9]{6}|none)$/i.test(n.color)))throw Error('Некорректная фигура');
   }
   for(const c of [...data.nodes,...data.edges]){
+    if(!validDesign(c))throw Error("Некорректное оформление");
     if(c.meta!=null && (typeof c.meta!=='object' || Object.entries(c.meta).some(([k,v])=>!Object.hasOwn(fields,k)||typeof v!=='string'||!Object.hasOwn(fields[k][1],v))))throw Error('Некорректное обозначение');
   }
   for(const n of data.nodes){
@@ -125,7 +128,7 @@ async function mount(target,nextPath=[]){
   // Parse imported BPMN before tearing down the current diagram.
   let next;
   if(target.kind==='bpmn'){
-    next=new BpmnJS({additionalModules:[{translate:['value',translate]}]});
+    next=new BpmnJS({moddleExtensions:{mw:designExtension},additionalModules:[{translate:['value',translate]}]});
     try{
       if(target.data)await next.importXML(target.data);
       else await next.createDiagram();
@@ -146,7 +149,7 @@ async function mount(target,nextPath=[]){
   $('issues').hidden=!['idef0','chen','dfd','usecase','flowchart','activity','epc'].includes(target.kind);$('issues').open=false;$('issueList').replaceChildren();
   $('palette').hidden=!!next;$('bpmnHelp').hidden=!next;selection(null);options();
   if(next){
-    modeler=next;modeler.attachTo($('canvas'));
+    modeler=next;modeler.attachTo($('canvas'));installBpmnDesign(modeler);
     modeler.on('commandStack.changed',()=>{changed();selection(modeler.get('selection').get()[0])});
     modeler.on('canvas.viewbox.changed',refreshZoom);
     modeler.on('selection.changed',event=>selection(event.newSelection[0]));
@@ -258,7 +261,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Delete')$('delete').click();
   if((e.ctrlKey||e.metaKey)&&e.code==='KeyZ'){e.preventDefault();$(e.shiftKey?'redo':'undo').click()}
 });
-setupTrace();setupConversion();setupProfiles();setupSqlImport();setupTemplates();setupWorkspace();registerNotationShapes();
+setupDesign();setupTrace();setupConversion();setupProfiles();setupSqlImport();setupTemplates();setupWorkspace();registerNotationShapes();
 enqueue(async()=>{
   let remembered;
   try{remembered=JSON.parse(localStorage.getItem(dbKey))}catch{}

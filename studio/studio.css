@@ -159,3 +159,22 @@ dialog h2{margin:0}.trace-hint,#traceSummary,.trace-note{color:#52675f}.trace-co
 #diffReview{margin-top:12px}
 #diffNotes{max-height:160px;overflow:auto;padding-left:22px}
 #dbDiff p{font-size:13px;color:#51655f;margin-bottom:0}
+#designPanel details,#spreadTools{border-top:1px solid var(--line);padding:10px 0}
+#designPanel summary,#spreadTools strong{font-weight:600;font-size:13px}
+#designPanel details[open] summary{margin-bottom:9px}
+.designRow{display:flex;align-items:center;gap:6px;margin:6px 0}
+.designRow>*{flex:1;min-width:0}
+.designRow label{margin:0}
+.designRow input,#layoutGap{width:100%;border:1px solid #c9d8d1;border-radius:6px;padding:6px}
+#designPanel #fontFamily{flex:3}
+#fontWeights button{padding:5px 0}
+#fontWeights input{height:32px;padding:2px;cursor:pointer}
+#designPanel [aria-pressed=true]{background:#d7f3e7;color:#055241;border-color:#76b499}
+#designPanel button{font-size:12px;padding:6px}
+#fontAll,#routeReset{width:100%}
+#routeHint,#spreadTools p{margin:7px 0;font-size:12px}
+#layoutDialog{width:min(440px,95vw)}
+#layoutDialog select,#layoutGap{display:block;width:100%;margin-top:5px}
+#layoutDialog p{color:#51655f}
+#layoutOpen{color:#096656;background:#edf8f3}
+.bar>div{flex-wrap:wrap}

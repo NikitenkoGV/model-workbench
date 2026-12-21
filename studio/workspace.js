@@ -164,7 +164,7 @@ function setupWorkspace(){
   $('elementList').onchange=e=>revealElement(e.target.value);
   $('grid').onchange=e=>diagram.graph.setGridEnabled(e.target.checked);
   $('align').onclick=()=>{
-    const g=diagram.graph;g.alignCells($('alignment').value,g.getSelectionCells().filter(c=>c.vertex));
+    const g=diagram.graph;g.alignCells($('alignment').value,g.getSelectionCells().filter(c=>c.vertex&&!pinned(c)));
   };
   $('columnAdd').onclick=()=>editTable();
   $('columnRemove').onclick=()=>editTable(true);
