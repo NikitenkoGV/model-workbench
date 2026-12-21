@@ -249,6 +249,11 @@ function createGraph(container,kind,documentData,onChange,onSelect,edgeKind,tool
     },
     recolor(color){graph.setCellStyles(mxConstants.STYLE_FILLCOLOR,color,graph.getSelectionCells().filter(c=>c.vertex))},
     fit(){
+      if(graph.minimumContainerSize){
+        graph.minimumContainerSize=null;
+        graph.view.setTranslate(0,0);
+        graph.sizeDidChange();
+      }
       if(graph.getChildCells(parent).length){
         graph.fit(32,false,12);
         if(graph.view.scale>1.2)graph.zoomTo(1.2,true);

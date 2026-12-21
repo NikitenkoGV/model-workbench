@@ -53,6 +53,7 @@ async function flush() {
     persist()}
 }
 function changed(){
+  requestMap();
   if(diagram)displayDesign(diagram.graph.getSelectionCell());
   showIssues();refreshFinder();
   clearTimeout(pending);
@@ -71,6 +72,7 @@ function options(){
   $('documents').value=current.id;
 }
 function selection(cell) {
+  requestMap();
   displayDesign(cell);
   renderTraceInspector(cell);describeSelection(cell);semanticInspector(current?.kind,cell);
   if(cell?.notationType==='table')tableFields(cell);
@@ -165,7 +167,7 @@ async function mount(target,nextPath=[]){
     for(const event of [mxEvent.SCALE,mxEvent.SCALE_AND_TRANSLATE])diagram.graph.view.addListener(event,refreshZoom);
     diagram.fit();
   }
-  refreshZoom();refreshFinder();refreshGeometryTools();
+  bindMap();refreshZoom();refreshFinder();refreshGeometryTools();
   await flush();
 }
 function showIssues(){
@@ -262,7 +264,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Delete')$('delete').click();
   if((e.ctrlKey||e.metaKey)&&e.code==='KeyZ'){e.preventDefault();$(e.shiftKey?'redo':'undo').click()}
 });
-setupDesign();setupTrace();setupConversion();setupProfiles();setupSqlImport();setupTemplates();setupWorkspace();registerNotationShapes();
+setupOverview();setupDesign();setupTrace();setupConversion();setupProfiles();setupSqlImport();setupTemplates();setupWorkspace();registerNotationShapes();
 enqueue(async()=>{
   let remembered;
   try{remembered=JSON.parse(localStorage.getItem(dbKey))}catch{}

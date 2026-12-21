@@ -190,3 +190,16 @@ dialog h2{margin:0}.trace-hint,#traceSummary,.trace-note{color:#52675f}.trace-co
 #captionHint{font-size:12px;line-height:1.45;color:#52675f;margin:6px 0}
 #captionActions>button{width:100%;margin-top:5px}
 #captionActions .designRow button{align-self:stretch}
+
+#paperArea{position:relative;display:flex;flex-direction:column;flex:1;min-height:160px;min-width:0}
+.editorStatus{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:4px 10px}
+#status{min-width:0;overflow-wrap:anywhere}
+#mapToggle{white-space:nowrap;padding:3px 9px;font-size:12px}
+#mapToggle[aria-expanded=true]{background:#e2f5ee;color:#066c5e;border-color:#70b59f}
+#overview{position:absolute;bottom:20px;right:20px;width:min(222px,43%,36vh);background:#fffffff5;border:1px solid #90aaa3;border-radius:10px;overflow:hidden;box-shadow:0 3px 14px #173a3424}
+#mapView{display:block;width:100%;aspect-ratio:22/13;cursor:crosshair;touch-action:none;user-select:none}
+#mapView:focus-visible{outline:2px solid #00796b;outline-offset:-3px}
+#mapFrame{fill:#13af9b21;stroke:#007567;stroke-width:1.8;cursor:grab}
+#mapView:active,#mapView:active #mapFrame{cursor:grabbing}
+#mapClose{position:absolute;top:2px;right:2px;font:18px/1 Arial;background:white;width:22px;height:22px;padding:0;border-radius:6px;color:#23483f}
+@media(max-height:550px){#overview{width:min(148px,40%)}}
