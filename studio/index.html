@@ -23,7 +23,9 @@
 <svg id="mapView" viewBox="0 0 220 130" tabindex="0" role="group" aria-label="Мини-карта. Щёлкните для перехода или перемещайтесь стрелками. Home — вписать, Escape — закрыть.">
 <g id="mapObjects"></g><rect id="mapFrame" rx="2"/></svg>
 <button id="mapClose" aria-label="Закрыть мини-карту">×</button></div></div>
-<footer class="editorStatus"><span id="status" role="status">Загрузка редактора…</span><button id="mapToggle" aria-expanded="false" aria-controls="overview">Мини-карта</button></footer></section><aside id="inspector" aria-label="Навигация и свойства"><h2>Найти на схеме</h2><input id="findElement" type="search" placeholder="Имя, тип или ID" aria-label="Поиск элемента"><select id="elementList" aria-label="Элементы диаграммы"></select><hr><h2>Свойства элемента</h2><p id="selectionType"></p><label><span id="labelTitle">Подпись</span><textarea id="label" rows="3" disabled></textarea></label><section id="designPanel">
+<footer class="editorStatus"><nav id="viewNav" aria-label="Переходы по проекту">
+<button id="navBack" disabled aria-label="Назад">←</button><button id="navNext" disabled aria-label="Вперёд">→</button>
+<button id="navMarks" title="Закладки" aria-label="Закладки">☆ <span>Закладки</span></button></nav><span id="status" role="status">Загрузка редактора…</span><button id="mapToggle" aria-expanded="false" aria-controls="overview">Мини-карта</button></footer></section><aside id="inspector" aria-label="Навигация и свойства"><h2>Найти на схеме</h2><input id="findElement" type="search" placeholder="Имя, тип или ID" aria-label="Поиск элемента"><select id="elementList" aria-label="Элементы диаграммы"></select><hr><h2>Свойства элемента</h2><p id="selectionType"></p><label><span id="labelTitle">Подпись</span><textarea id="label" rows="3" disabled></textarea></label><section id="designPanel">
 <div class="designRow"><button id="pin">Закрепить</button><button id="sizeFit">По тексту</button></div>
 <details id="fontTools" open><summary>Оформление</summary>
 <div class="designRow"><select id="fontFamily" aria-label="Шрифт"></select><input id="fontSize" type="number" min="8" max="60" aria-label="Размер шрифта"></div>
@@ -92,6 +94,11 @@
 <div class="trace-controls"><button class="primary" id="importCreate">Создать диаграмму</button><button id="importBrowse">Открыть SQL-файл</button></div>
 <input type="file" id="sqlFile" accept=".sql" hidden>
 </dialog>
+<dialog id="markDialog" aria-labelledby="markTitle">
+<div class="trace-heading"><h2 id="markTitle">Закладки</h2><button id="markClose">Закрыть</button></div>
+<p class="trace-note">Сохраните область просмотра, масштаб и выделение в этом браузере.</p>
+<form id="markForm"><input id="markName" aria-label="Название закладки" maxlength="100" required placeholder="Название закладки"><button class="primary">Добавить</button></form>
+<p id="markNotice" role="status"></p><div id="markList"></div></dialog>
 <dialog id="searchDialog" aria-labelledby="searchTitle">
 <div class="trace-heading"><h2 id="searchTitle">Поиск по проекту</h2><button id="closeSearch">Закрыть</button></div>
 <input id="projectQuery" type="search" aria-label="Поиск по проекту" placeholder="Диаграмма, элемент, поле или требование">
@@ -182,4 +189,4 @@
 </dialog>
 <dialog id="reqDialog" aria-labelledby="reqHeading"><form id="reqForm"><h2 id="reqHeading">Новое требование</h2><label>Код требования<input id="reqCode" required></label><label>Формулировка<textarea id="reqTitle" required rows="3" placeholder="Что должна делать система?"></textarea></label><label>Критерий приёмки<textarea id="reqAcceptance" rows="3" placeholder="Как проверить результат?"></textarea></label><label>Статус требования<select id="reqState"></select></label><div class="trace-controls"><button class="primary" type="submit">Сохранить требование</button><button type="button" id="cancelReq">Отмена</button></div></form></dialog>
 <script>var mxBasePath='vendor/mx', mxImageBasePath='vendor/mx/images', mxLoadResources=false, mxLanguage='none';</script>
-<script src="vendor/bpmn/bpmn-modeler.production.min.js"></script><script src="vendor/mx/mxClient.min.js"></script><script src="catalog.js"></script><script src="semantics.js"></script><script src="graph.js"></script><script src="bpmn-example.js"></script><script src="trace-model.js"></script><script src="trace-ui.js"></script><script src="profiles.js"></script><script src="databases.js"></script><script src="templates.js"></script><script src="sql.js"></script><script src="import-sql.js"></script><script src="workspace.js"></script><script src="convert.js"></script><script src="runtime.js"></script><script src="connect.js"></script><script src="design.js"></script><script src="overview.js"></script><script src="app.js"></script></body></html>
+<script src="vendor/bpmn/bpmn-modeler.production.min.js"></script><script src="vendor/mx/mxClient.min.js"></script><script src="catalog.js"></script><script src="semantics.js"></script><script src="graph.js"></script><script src="bpmn-example.js"></script><script src="trace-model.js"></script><script src="trace-ui.js"></script><script src="profiles.js"></script><script src="databases.js"></script><script src="templates.js"></script><script src="sql.js"></script><script src="import-sql.js"></script><script src="workspace.js"></script><script src="convert.js"></script><script src="runtime.js"></script><script src="connect.js"></script><script src="design.js"></script><script src="overview.js"></script><script src="navigation.js"></script><script src="app.js"></script></body></html>

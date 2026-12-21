@@ -32,9 +32,10 @@ function refreshFinder(){
   $('elementList').replaceChildren(new Option(items.length?'Выбрать элемент ('+items.length+')':'Совпадений нет',''),
     ...items.map(item=>new Option(item.caption,item.cell.id)));
 }
-function revealElement(id){
+function revealElement(id,record=true){
   const cell=diagramItems().find(item=>item.id===id);
   if(!cell)return;
+  if(record)viewNav.remember();
   if(modeler){modeler.get('canvas').scrollToElement(cell);modeler.get('selection').select(cell)}
   else{diagram.graph.setSelectionCell(cell);diagram.graph.scrollCellToVisible(cell)}
 }

@@ -67,10 +67,11 @@ function traceIndex(){
 function jumpTrace(link,fieldIndex){
   enqueue(async()=>{
     const d=documents.find(d=>d.id===link.docId);
-    if(d!==current||JSON.stringify(pathIds)!==JSON.stringify(link.path))await mount(d,link.path);
+    const same=viewNav.matches(d,link.path);
+    if(!same)await mount(d,link.path);
     if(!diagramItems().some(c=>c.id===link.elementId)){status('Элемент недоступен на холсте');return}
     $('registryDialog').close();document.body.classList.remove('inspector-open','library-open');
-    revealElement(link.elementId);
+    revealElement(link.elementId,same);
     if(fieldIndex!==undefined){
       $('fields').open=true;
       $('columnRow').value=String(fieldIndex);

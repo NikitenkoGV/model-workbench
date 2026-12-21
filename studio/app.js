@@ -125,7 +125,7 @@ function translate(text,replacements={}) {
   const labels={'Create StartEvent':'Начальное событие','Create IntermediateThrowEvent':'Промежуточное событие','Create EndEvent':'Конечное событие','Create Task':'Задача','Create ExclusiveGateway':'Исключающий шлюз','Create Pool/Participant':'Пул / участник','Create DataObjectReference':'Объект данных','Create DataStoreReference':'Хранилище данных','Change element':'Изменить тип','Remove':'Удалить','Append Task':'Добавить задачу','Add lane above':'Добавить дорожку выше','Add lane below':'Добавить дорожку ниже'};
   return (labels[text]||text).replace(/\{([^}]+)\}/g,(m,k)=>replacements[k]??m);
 }
-async function mount(target,nextPath=[]){
+async function mount(target,nextPath=[],record=true){
   if(current)await flush();
   // Parse imported BPMN before tearing down the current diagram.
   let next;
@@ -136,6 +136,7 @@ async function mount(target,nextPath=[]){
       else await next.createDiagram();
     }catch(error){next.destroy();throw error}
   }else if(target.data)checkGraph(target.kind,target.data);
+  if(record&&current&&!viewNav.matches(target,nextPath))viewNav.remember();
   ++session;clearTimeout(pending);modeler?.destroy();diagram?.graph.destroy();
   modeler=null;diagram=null;current=target;pathIds=nextPath;connectMode=false;
   if(!documents.some(d=>d.id===target.id))documents.push(target);
@@ -264,7 +265,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Delete')$('delete').click();
   if((e.ctrlKey||e.metaKey)&&e.code==='KeyZ'){e.preventDefault();$(e.shiftKey?'redo':'undo').click()}
 });
-setupOverview();setupDesign();setupTrace();setupConversion();setupProfiles();setupSqlImport();setupTemplates();setupWorkspace();registerNotationShapes();
+viewNav.setup();setupOverview();setupDesign();setupTrace();setupConversion();setupProfiles();setupSqlImport();setupTemplates();setupWorkspace();registerNotationShapes();
 enqueue(async()=>{
   let remembered;
   try{remembered=JSON.parse(localStorage.getItem(dbKey))}catch{}

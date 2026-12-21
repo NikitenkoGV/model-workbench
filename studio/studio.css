@@ -210,3 +210,14 @@ dialog h2{margin:0}.trace-hint,#traceSummary,.trace-note{color:#52675f}.trace-co
 #projectResults mark{background:#ffedab;color:inherit;border-radius:2px}
 #projectResults button:focus-visible{background:#e8f6f0}
 @media(max-width:540px){.searchFilters{grid-template-columns:1fr auto}.searchFilters select:first-child{grid-column:1/-1}}
+
+#viewNav,#markForm,#markList>div{display:flex;align-items:center;gap:5px}
+#viewNav button{font-size:13px;padding:3px 8px;white-space:nowrap}
+#status{flex:1}
+#markDialog{width:min(540px,94vw)}
+#markForm input{flex:1;min-width:0;padding:8px;border:1px solid var(--line);border-radius:7px}
+#markList{display:grid;gap:6px;max-height:47dvh;overflow:auto;padding:3px}
+#markList>div>button:first-child{flex:1;text-align:left;overflow-wrap:anywhere}
+#markList small{display:block;color:#54685f}
+#markNotice{color:#536a64;font-size:13px}
+@media(max-width:980px){#navMarks span{display:none}#viewNav button{padding:3px 6px}}

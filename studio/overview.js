@@ -104,8 +104,12 @@ function panMap(x,y){
   const v=visibleArea(),m=mapTransform;
   x=Math.min(m.right,Math.max(m.x,x+v.width/2))-v.width/2;
   y=Math.min(m.bottom,Math.max(m.y,y+v.height/2))-v.height/2;
+  positionViewport(x,y);
+}
+
+function positionViewport(x,y){
   if(modeler){
-    const canvas=modeler.get('canvas'),s=canvas.zoom();
+    const v=visibleArea(),canvas=modeler.get('canvas'),s=canvas.zoom();
     canvas.scroll({dx:(v.x-x)*s,dy:(v.y-y)*s});
   }else{
     const g=diagram.graph,{container,view}=g,s=view.scale;
