@@ -182,3 +182,7 @@ dialog h2{margin:0}.trace-hint,#traceSummary,.trace-note{color:#52675f}.trace-co
 #canvas.graphPaper{background-image:var(--dots);background-size:var(--pitch) var(--pitch);background-position:var(--origin);background-attachment:local}
 #layoutTools p{font-size:12px;line-height:1.45;color:#49635e;overflow-wrap:anywhere}
 #layoutTools input[type=checkbox]{accent-color:var(--green)}
+
+#strokeTools select,#strokeTools button{display:block;width:100%;margin-top:5px}
+#strokeTools input{height:33px;padding:2px;margin-top:5px;cursor:pointer}
+#strokeHint{font-size:12px;line-height:1.4;margin:7px 0;color:#52675f}

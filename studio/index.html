@@ -26,6 +26,13 @@
 <div class="designRow"><button id="copyStyle">Копировать стиль</button><button id="pasteStyle" disabled>Вставить стиль</button></div>
 <button id="fontAll">Шрифт для всей схемы</button>
 </details>
+<details id="strokeTools" open><summary>Оформление связи</summary>
+<div class="designRow"><label>Цвет<input type="color" id="linkColor"></label>
+<label>Толщина<select id="linkWidth"><option value="">Авто</option><option>1</option><option>1.5</option><option>2</option><option>2.5</option><option>3</option><option>4</option><option>5</option></select></label></div>
+<label>Линия<select id="linkDash"><option value="">По нотации</option><option value="solid">Сплошная</option><option value="dash">Штриховая</option><option value="dot">Точечная</option><option value="mixed">Штрихпунктир</option></select></label>
+<p id="strokeHint"></p>
+<button id="linkPeers"></button><button id="linkReset">Вернуть стиль по нотации</button>
+</details>
 <details id="lineTools" open><summary>Маршрут стрелки</summary>
 <select id="routeMode" aria-label="Маршрут стрелки"><option value="auto">Автоматический</option><option value="manual">Ручные изгибы</option><option value="straight">Прямая</option></select>
 <div id="ports" class="designRow"><label>Выход<select id="lineStart"></select></label><label>Вход<select id="lineEnd"></select></label></div>

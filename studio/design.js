@@ -5,6 +5,7 @@ const designExtension={name:'Workbench',uri:'urn:model-workbench:design:1',prefi
   {name:'Appearance',extends:['bpmn:BaseElement'],properties:[{name:'appearance',isAttr:true,type:'String'}]}
 ]};
 const sidePoints={left:[0,.5],right:[1,.5],top:[.5,0],bottom:[.5,1]};
+const linePatterns={solid:'none',dash:'6 3',dot:'1 3',mixed:'6 3 1 3'};
 function validDesign(c){
   const d=c.design;
   if(c.caption!=null&&!['x','y','dx','dy'].every(k=>Number.isFinite(c.caption[k])))return false;
@@ -13,7 +14,9 @@ function validDesign(c){
       case 'family':return fontList.includes(v);
       case 'size':return Number.isInteger(v)&&v>=8&&v<=60;
       case 'weight':return Number.isInteger(v)&&v>=0&&v<=7;
-      case 'color':return typeof v==='string'&&/^#[a-f0-9]{6}$/i.test(v);
+      case 'lineWidth':return [1,1.5,2,2.5,3,4,5].includes(v);
+      case 'linePattern':return typeof v==='string'&&Object.hasOwn(linePatterns,v);
+      case 'lineColor':case 'color':return typeof v==='string'&&/^#[a-f0-9]{6}$/i.test(v);
       case 'pinned':return typeof v==='boolean';
       case 'mode':return ['manual','straight','auto'].includes(v);
       case 'start':case 'end':return typeof v==='string'&&(v==='auto'||Object.hasOwn(sidePoints,v));
@@ -62,6 +65,12 @@ function installGraphDesign(g){
     if(d.color)s.fontColor=d.color;
     if(d.weight!=null)s.fontStyle=d.weight|(base.attributeKind==='key'?4:0);
     if(c.edge){
+      if(d.lineColor)s.strokeColor=d.lineColor;
+      if(d.lineWidth)s.strokeWidth=d.lineWidth;
+      if(d.linePattern){
+        s.dashed=d.linePattern==='solid'?0:1;
+        if(s.dashed)s.dashPattern=linePatterns[d.linePattern];
+      }
       if(d.mode==='straight'||d.mode==='manual'){
         delete s.edgeStyle;s.noEdgeStyle=1;s.rounded=0;
       }
@@ -88,6 +97,15 @@ function installBpmnDesign(instance){
       const d=readDesign(cell.labelTarget||cell);
       const group=registry.getGraphics(cell);
       if(!group)return;
+      if(cell.waypoints){
+        const path=group.querySelector(':scope > .djs-visual > path, :scope > .djs-visual > polyline');
+        if(path){
+          if(!origins.has(path))origins.set(path,[path.style.strokeWidth,path.style.strokeDasharray]);
+          const [width,dash]=origins.get(path);
+          path.style.strokeWidth=d?.lineWidth||width;
+          path.style.strokeDasharray=linePatterns[d?.linePattern]||dash;
+        }
+      }
       for(const t of group.querySelectorAll(':scope > .djs-visual text')){
         if(!d&&!origins.has(t))continue;
         if(!origins.has(t)){
@@ -149,6 +167,23 @@ function displayDesign(cell){
   $('fontSize').value=d.size||Number(s.fontSize)||12;
   $('fontColor').value=d.color||s.fontColor||'#203633';
   weights.forEach((id,i)=>$(id).setAttribute('aria-pressed',String(!!((d.weight??s.fontStyle??0)&(1<<i)))));
+  const links=designSelection().filter(isLink);
+  $('strokeTools').hidden=!links.length;
+  if(links.length){
+    const first=links[0],style=linkStyle(first);
+    $('linkColor').value=style.lineColor||(modeler?'#000000':'#46605d');
+    $('linkWidth').value=style.lineWidth||'';
+    $('linkDash').value=style.linePattern||'';
+    $('strokeHint').textContent=(links.length>1?'Связей выбрано · '+links.length+'. Показан стиль первой. ':'')+
+      'Рисунок линии может обозначать тип связи. Для стандартного вида выберите «По нотации».';
+    const peers=$('linkPeers');
+    peers.hidden=links.length!==1;
+    if(!peers.hidden){
+      const count=otherLinks(first).length;
+      peers.disabled=!count;
+      peers.textContent='Применить к остальным «'+typeName(first)+'» · '+count;
+    }
+  }
   $('lineTools').hidden=!edge;
   $('positionTools').hidden=!eligible(c)||pinned(c);
   $('sizeFit').hidden=!!modeler||edge||pinned(c);
@@ -181,9 +216,29 @@ function fitLabel(c,onlyGrow=false){
   g.width=Math.max(onlyGrow?g.width:50,w);g.height=Math.max(onlyGrow?g.height:32,h);
   graph.model.setGeometry(c,g);
 }
-function applyFont(patch,targets=designSelection(),fill){
+function otherLinks(source){
+  return diagramItems().filter(c=>c!==source&&isLink(c)&&
+    (modeler?c.type===source.type:c.notationType===source.notationType));
+}
+function linkStyle(c){
+  const {lineWidth,linePattern,lineColor}=readDesign(c)||{};
+  const stroke=c.di?.get('color:border-color')||c.di?.get('bioc:stroke');
+  return {lineWidth,linePattern,lineColor:c.businessObject?(/^#[0-9a-f]{6}$/i.test(stroke)?stroke:undefined):lineColor};
+}
+function writeStroke(c,patch){
+  const {lineColor,...rest}=patch;
+  if(modeler&&Object.hasOwn(patch,'lineColor'))modeler.get('modeling').setColor([c],{stroke:lineColor});
+  if(!modeler||Object.keys(rest).length)setDesign(c,modeler?rest:patch);
+}
+function applyStroke(patch,targets=designSelection().filter(isLink)){
+  if(!targets.length)return;
+  editDesign(()=>targets.forEach(c=>writeStroke(c,patch)));
+  displayDesign(designSelection()[0]);
+}
+function applyFont(patch,targets=designSelection(),fill,stroke){
   editDesign(()=>targets.forEach(c=>{
     setDesign(c,patch);
+    if(stroke&&isLink(c))writeStroke(c,stroke);
     if(fill&&!isLink(c)){
       if(modeler)modeler.get('modeling').setColor([c],{fill});
       else diagram.graph.setCellStyles(mxConstants.STYLE_FILLCOLOR,fill,[c]);
@@ -379,15 +434,23 @@ function setupDesign(){
     const step=e.shiftKey?10:1;
     diagram.graph.moveCells(vertices,step*delta[0],step*delta[1],false);
   });
+  $('linkColor').onchange=e=>applyStroke({lineColor:e.target.value});
+  $('linkWidth').onchange=e=>applyStroke({lineWidth:Number(e.target.value)||undefined});
+  $('linkDash').onchange=e=>applyStroke({linePattern:e.target.value||undefined});
+  $('linkReset').onclick=()=>applyStroke({lineColor:undefined,lineWidth:undefined,linePattern:undefined});
+  $('linkPeers').onclick=()=>{
+    const source=designSelection().find(isLink);
+    if(source)applyStroke(linkStyle(source),otherLinks(source));
+  };
   let clipboard;
   $('copyStyle').onclick=()=>{
     const c=designSelection()[0];
     const color=modeler?c.di?.get('bioc:fill'):diagram.graph.getCellStyle(c).fillColor;
-    clipboard={font:fontSettings(),fill:!isLink(c)&&/^#[0-9a-f]{6}$/i.test(color)?color:undefined};
+    clipboard={font:fontSettings(),stroke:isLink(c)?linkStyle(c):undefined,fill:!isLink(c)&&/^#[0-9a-f]{6}$/i.test(color)?color:undefined};
     $('pasteStyle').disabled=false;
     status('Стиль скопирован. Выделите получателей и нажмите «Вставить стиль».');
   };
-  $('pasteStyle').onclick=()=>applyFont(clipboard.font,designSelection(),clipboard.fill);
+  $('pasteStyle').onclick=()=>applyFont(clipboard.font,designSelection(),clipboard.fill,clipboard.stroke);
   $('pin').onclick=()=>{
     const targets=designSelection().filter(eligible);
     const patch={pinned:targets.every(pinned)?undefined:true};
