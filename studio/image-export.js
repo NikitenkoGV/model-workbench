@@ -37,7 +37,7 @@ function cropProcess(root,cells){
 function projectSheets(){
   const entries=[];
   function append(doc,data,name,path){
-    entries.push({name,data,kind:doc.kind,checked:doc===current&&JSON.stringify(path)===JSON.stringify(pathIds)});
+    entries.push({name,data,sheetKey:JSON.stringify([doc.id,path]),kind:doc.kind,checked:doc===current&&JSON.stringify(path)===JSON.stringify(pathIds)});
     for(const n of data?.nodes||[]){
       if(n.child)append(doc,n.child,name+' / '+[n.code,n.label.split('\n')[0]].filter(Boolean).join(' · '),[...path,n.id]);
     }
@@ -157,7 +157,7 @@ function setupImageExport(){
           entry.image??=sheetImage(entry);
           const {raw,...data}=await entry.image;
           if(token!==version)return;
-          images.push({...data,url:objectURL(raw)});
+          images.push({...data,sheetKey:entry.sheetKey,url:objectURL(raw)});
         }
         await ready(preparePrint(images,true),token);
         return;
@@ -212,7 +212,7 @@ function setupImageExport(){
     $('bookFields').hidden=!$('bookCover').checked;
     render();
   };
-  $('bookContents').onchange=render;
+  $('bookContents').onchange=$('bookRules').onchange=render;
   $('bookFields').oninput=()=>document.querySelectorAll('.bookCover').forEach(fillCover);
   $('imageScope').onchange=()=>{
     if($('imageScope').value==='bundle')$('imageFormat').value='PDF';
@@ -227,6 +227,7 @@ function setupImageExport(){
     version++;clear();entries=[];$('bundleList').replaceChildren();selected=processSvg=null;
     $('bookCover').checked=$('bookContents').checked=false;
     $('bookFields').hidden=true;
+    $('bookRules').value='';
     for(const input of $('bookFields').querySelectorAll('input'))input.value='';
   };
   save.onclick=async()=>{
@@ -257,9 +258,120 @@ function fillCover(sheet){
   }
 }
 
+function printRequirements(images,mode){
+  if(!mode)return [];
+  const index=traceIndex();
+  const order=new Map(images.map((img,i)=>[img.sheetKey,i]));
+  const rows=[];
+  for(const rule of requirements){
+    const refs=[];
+    let missing=0,outside=0;
+    for(const link of rule.links){
+      const label=index.get(traceKey(link));
+      const sheet=order.get(JSON.stringify([link.docId,link.path]));
+      if(label===undefined)missing++;
+      else if(sheet===undefined)outside++;
+      else refs.push({sheet,label});
+    }
+    if(mode==='selected'&&!refs.length)continue;
+    refs.sort((a,b)=>a.sheet-b.sheet);
+    rows.push({rule,refs,missing,outside});
+  }
+  if(!rows.length)throw Error(mode==='selected'?'Нет требований с действующими ссылками на выбранные листы. Выберите другие листы или весь реестр.':'В проекте нет требований. Отключите реестр для печати.');
+  return rows;
+}
+
+// Measure at print width. Keep ordinary cards together and split oversized text
+// only after checking how much of it fits on a fresh page.
+function requirementPages(rows,images,pages,start){
+  if(!rows.length)return [];
+  const {width,height}=pages[0];
+  const ranges=pages.map(p=>{
+    const first=start;
+    start+=p.total;
+    return {first,range:p.total===1?String(first):first+'–'+(start-1)};
+  });
+  const probe=document.createElement('div'),groups=[];
+  probe.style.cssText='position:fixed;left:-5000px;top:0;visibility:hidden;pointer-events:none';
+  document.body.append(probe);
+  try{
+    function fresh(){
+      if(groups.length>=36)return null;
+      const body=traceElement('div','','reqPrintBody');
+      body.style.width=(width-20)+'mm';
+      body.style.height=(height-48)+'mm';
+      probe.replaceChildren(body);
+      groups.push(body);
+      return body;
+    }
+    let body=fresh();
+    const fits=()=>body.scrollHeight<=body.clientHeight;
+    for(const {rule,refs,missing,outside} of rows){
+      const fields=[['strong',rule.title,'reqPrintTitle'],
+        ['div','Критерии приёмки · '+(rule.acceptance.trim()||'Не указаны'),'reqPrintCriteria']];
+      for(const {sheet,label} of refs){
+        const {first,range}=ranges[sheet];
+        fields.push(['a','Стр. '+range+' · '+images[sheet].name+' → '+label,'reqPrintRef',first]);
+      }
+      if(!rule.links.length)fields.push(['div','Нет привязанных элементов','reqPrintNote']);
+      if(outside)fields.push(['div','Связей за пределами комплекта · '+outside,'reqPrintNote']);
+      if(missing)fields.push(['div','Недоступных элементов · '+missing,'reqPrintNote']);
+      function card(continued){
+        const box=traceElement('div','','reqPrintCard');
+        box.append(traceElement('div',rule.code+' · '+rule.state+(continued?' · продолжение':''),'reqPrintCode'));
+        body.append(box);
+        return box;
+      }
+      let box=card(false);
+      const parts=fields.map(([tag,text,cls,first])=>{
+        const el=traceElement(tag,text,cls);
+        if(first){el.href='#bookPage'+first;el.dataset.page=String(first)}
+        return el;
+      });
+      box.append(...parts);
+      if(fits())continue;
+      if(body.children.length>1){
+        box.remove();body=fresh();
+        if(!body)break;
+        body.append(box);
+        if(fits())continue;
+      }
+      for(const el of parts)el.remove();
+      for(const el of parts){
+        box.append(el);
+        while(!fits()){
+          const chars=Array.from(el.textContent);
+          let low=0,high=chars.length;
+          // Prefer to move a whole field to the next page when possible.
+          if(box.children.length===2){
+            while(low<high){
+              const mid=Math.ceil((low+high)/2);
+              el.textContent=chars.slice(0,mid).join('');
+              if(fits())low=mid;else high=mid-1;
+            }
+            if(!low)throw Error('Слишком длинный код требования. Сократите его для печати.');
+            const space=chars.lastIndexOf(' ',low-1);
+            if(space>low*.8)low=space+1;
+            const prefix=el.cloneNode(false);
+            prefix.textContent=chars.slice(0,low).join('');
+            el.before(prefix);
+          }
+          el.remove();body=fresh();
+          if(!body)return groups;
+          box=card(true);
+          el.textContent=chars.slice(low).join('');
+          box.append(el);
+        }
+      }
+    }
+    return groups;
+  }finally{probe.remove()}
+}
+
 // Plan front matter and tiled drawings together before assigning page numbers.
 function preparePrint(images,bundle=false){
   const cover=bundle&&$('bookCover').checked,contents=bundle&&$('bookContents').checked;
+  const rules=printRequirements(images,bundle?$('bookRules').value:'');
   const [short,long]=$('paperSize').value==='A3'?[297,420]:[210,297];
   const header=$('paperHeader').checked,mode=$('paperScale').value,overlap=5;
   function plan(wide,{url,w,h,name}){
@@ -275,13 +387,14 @@ function preparePrint(images,bundle=false){
   function book(wide){
     const pages=images.map(image=>plan(wide,image));
     const perPage=Math.floor((pages[0].height-52)/13);
-    const tocCount=contents?Math.ceil(pages.length/perPage):0;
-    const total=pages.reduce((n,p)=>n+p.total,Number(cover)+tocCount);
+    const tocCount=contents?Math.ceil((pages.length+Number(!!rules.length))/perPage):0;
+    const appendix=requirementPages(rules,images,pages,Number(cover)+tocCount+1);
+    const total=pages.reduce((n,p)=>n+p.total,Number(cover)+tocCount+appendix.length);
     const score=pages.reduce((n,p)=>n+p.scale,0);
-    return {pages,total,score,perPage,tocCount};
+    return {pages,total,score,perPage,tocCount,appendix};
   }
   const plans=direction==='auto'?[book(true),book(false)]:[book(direction==='wide')];
-  const {pages,total,perPage,tocCount}=plans.sort((a,b)=>a.total-b.total||b.score-a.score)[0];
+  const {pages,total,perPage,tocCount,appendix}=plans.sort((a,b)=>a.total-b.total||b.score-a.score)[0];
   const {width,height,wide}=pages[0];
   if(total>36)throw Error('Получается больше 36 страниц. Уменьшите масштаб, выберите A3 или сократите состав печати.');
   const style=document.createElement('style');
@@ -289,7 +402,7 @@ function preparePrint(images,bundle=false){
   style.textContent='@page {size:'+width+'mm '+height+'mm;margin:0}';
   const sheets=document.createElement('div'),preview=$('paperPreview');
   sheets.id='printSheets';
-  const columns=images.length===1&&!cover&&!contents?pages[0].cols:1;
+  const columns=images.length===1&&!cover&&!contents&&!appendix.length?pages[0].cols:1;
   const across=Math.min(columns,preview.clientWidth<400?2:3);
   preview.style.gridTemplateColumns='repeat('+columns+',max-content)';
   preview.style.justifyContent=columns>across?'start':'center';
@@ -323,12 +436,13 @@ function preparePrint(images,bundle=false){
       traceElement('div','Диаграмм · '+pages.length+'     /     Страниц · '+total,'bookStats'));
     fillCover(sheet);publish(sheet);
   }
+  const sections=appendix.length?[...pages,{name:'Реестр требований',total:appendix.length}]:pages;
   let first=Number(cover)+tocCount+1;
   for(let i=0;i<tocCount;i++){
     const sheet=newPage(),heading=traceElement('div','','bookHeading');
     heading.append(traceElement('strong','Оглавление'),traceElement('span',header?page+' / '+total:''));
     sheet.append(heading);
-    for(const [j,item] of pages.slice(i*perPage,(i+1)*perPage).entries()){
+    for(const [j,item] of sections.slice(i*perPage,(i+1)*perPage).entries()){
       const link=traceElement('a','','bookEntry');
       link.href='#bookPage'+first;
       link.dataset.page=String(first);
@@ -360,7 +474,13 @@ function preparePrint(images,bundle=false){
       clip.append(img);sheet.append(clip);publish(sheet);
     }
   }
+  for(const body of appendix){
+    const sheet=newPage(),heading=traceElement('div','','bookHeading');
+    heading.append(traceElement('strong','Реестр требований'),traceElement('span',header?page+' / '+total:''));
+    sheet.append(heading,body);
+    publish(sheet);
+  }
   document.head.append(style);document.body.append(sheets);
   return {sheets,description:$('paperSize').value+' · '+(wide?'альбомная':'книжная')+
-    ' · Страниц '+total+(bundle?' · Листов '+images.length:total>1?' ('+pages[0].cols+' × '+pages[0].rows+')':'')};
+    ' · Страниц '+total+(bundle?' · Листов '+images.length+(rules.length?' · Требований '+rules.length:''):total>1?' ('+pages[0].cols+' × '+pages[0].rows+')':'')};
 }

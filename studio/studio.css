@@ -272,3 +272,15 @@ dialog h2{margin:0}.trace-hint,#traceSummary,.trace-note{color:#52675f}.trace-co
 .bookEntry span:first-child{color:#4a776f;font-size:10pt}
 .bookEntry span:last-child{text-align:right;font-weight:bold}
 #paperPreview .bookEntry:hover{background:#d7f0e9}
+
+.bookSwitches{align-items:center}
+#bookRules{padding:4px 7px;font-size:13px;max-width:100%}
+.reqPrintBody{font:10.5pt/1.35 Arial,sans-serif;color:#173936;overflow-wrap:anywhere;box-sizing:border-box}
+.reqPrintCard{border-top:.4mm solid #aaccc3;padding:3mm 1mm;white-space:pre-wrap}
+.reqPrintCard:first-child{border-top:0}
+.reqPrintCode{font-weight:bold;font-size:10pt;color:#086854}
+.reqPrintTitle{display:block;font-size:12pt;margin-top:1mm}
+.reqPrintCriteria{margin:1.5mm 0}
+.reqPrintRef,.reqPrintNote{display:block;font-size:9.5pt;line-height:1.45}
+.reqPrintRef{color:#145c85;text-decoration:underline;text-underline-offset:.4mm}
+.reqPrintNote{color:#855116}

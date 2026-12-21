@@ -110,6 +110,11 @@
 <div class="bookSwitches">
 <label><input id="bookCover" type="checkbox"> Титульный лист</label>
 <label><input id="bookContents" type="checkbox"> Оглавление</label>
+<label>Требования <select id="bookRules">
+<option value="">Не включать</option>
+<option value="selected">По выбранным листам</option>
+<option value="all">Весь реестр проекта</option>
+</select></label>
 </div>
 <div id="bookFields" hidden>
 <label>Название комплекта<input id="bookTitle" maxlength="96" placeholder="Например, Обработка заказа"></label>
