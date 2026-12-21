@@ -159,7 +159,7 @@ function setupImageExport(){
           if(token!==version)return;
           images.push({...data,url:objectURL(raw)});
         }
-        await ready(preparePrint(images),token);
+        await ready(preparePrint(images,true),token);
         return;
       }
       const cells=partial?exportCells(selected,$('imageLinks').checked):null;
@@ -208,6 +208,12 @@ function setupImageExport(){
     dialog.showModal();render();
   });
   for(const id of ['imageLinks','imageBg','imageScale','paperSize','paperDirection','paperScale','paperHeader'])$(id).onchange=render;
+  $('bookCover').onchange=()=>{
+    $('bookFields').hidden=!$('bookCover').checked;
+    render();
+  };
+  $('bookContents').onchange=render;
+  $('bookFields').oninput=()=>document.querySelectorAll('.bookCover').forEach(fillCover);
   $('imageScope').onchange=()=>{
     if($('imageScope').value==='bundle')$('imageFormat').value='PDF';
     render();
@@ -217,7 +223,12 @@ function setupImageExport(){
     render();
   };
   $('imageClose').onclick=()=>dialog.close();
-  dialog.onclose=()=>{version++;clear();entries=[];$('bundleList').replaceChildren();selected=processSvg=null};
+  dialog.onclose=()=>{
+    version++;clear();entries=[];$('bundleList').replaceChildren();selected=processSvg=null;
+    $('bookCover').checked=$('bookContents').checked=false;
+    $('bookFields').hidden=true;
+    for(const input of $('bookFields').querySelectorAll('input'))input.value='';
+  };
   save.onclick=async()=>{
     if(!output)return;
     if(output.print){window.print();return}
@@ -236,8 +247,19 @@ function setupImageExport(){
   };
 }
 
-// Tile the same SVG on every page, keeping the drawing in physical units.
-function preparePrint(images){
+function fillCover(sheet){
+  sheet.querySelector('.bookTitle').textContent=$('bookTitle').value.trim()||'Комплект диаграмм';
+  const details=sheet.querySelector('.bookDetails');
+  details.replaceChildren();
+  for(const [key,label] of [['bookAuthor','Автор'],['bookVersion','Версия'],['bookDate','Дата']]){
+    const value=$(key).value.trim();
+    if(value)details.append(traceElement('span',label),traceElement('strong',key==='bookDate'?value.split('-').reverse().join('.'):value));
+  }
+}
+
+// Plan front matter and tiled drawings together before assigning page numbers.
+function preparePrint(images,bundle=false){
+  const cover=bundle&&$('bookCover').checked,contents=bundle&&$('bookContents').checked;
   const [short,long]=$('paperSize').value==='A3'?[297,420]:[210,297];
   const header=$('paperHeader').checked,mode=$('paperScale').value,overlap=5;
   function plan(wide,{url,w,h,name}){
@@ -252,32 +274,77 @@ function preparePrint(images){
   const direction=$('paperDirection').value;
   function book(wide){
     const pages=images.map(image=>plan(wide,image));
-    const total=pages.reduce((n,p)=>n+p.total,0);
+    const perPage=Math.floor((pages[0].height-52)/13);
+    const tocCount=contents?Math.ceil(pages.length/perPage):0;
+    const total=pages.reduce((n,p)=>n+p.total,Number(cover)+tocCount);
     const score=pages.reduce((n,p)=>n+p.scale,0);
-    return {pages,total,score};
+    return {pages,total,score,perPage,tocCount};
   }
   const plans=direction==='auto'?[book(true),book(false)]:[book(direction==='wide')];
-  const {pages,total}=plans.sort((a,b)=>a.total-b.total||b.score-a.score)[0];
+  const {pages,total,perPage,tocCount}=plans.sort((a,b)=>a.total-b.total||b.score-a.score)[0];
   const {width,height,wide}=pages[0];
-  if(total>36)throw Error('Получается больше 36 страниц. Уменьшите масштаб, выберите A3 или выделите фрагмент.');
+  if(total>36)throw Error('Получается больше 36 страниц. Уменьшите масштаб, выберите A3 или сократите состав печати.');
   const style=document.createElement('style');
   style.id='printStyle';
   style.textContent='@page {size:'+width+'mm '+height+'mm;margin:0}';
   const sheets=document.createElement('div'),preview=$('paperPreview');
   sheets.id='printSheets';
-  const columns=images.length===1?pages[0].cols:1;
+  const columns=images.length===1&&!cover&&!contents?pages[0].cols:1;
   const across=Math.min(columns,preview.clientWidth<400?2:3);
   preview.style.gridTemplateColumns='repeat('+columns+',max-content)';
   preview.style.justifyContent=columns>across?'start':'center';
   let page=0;
+  function newPage(){
+    const sheet=document.createElement('div');
+    sheet.className='diagramPage';
+    sheet.style.width=width+'mm';sheet.style.height=height+'mm';
+    sheet.id='bookPage'+(++page);
+    return sheet;
+  }
+  function publish(sheet){
+    sheets.append(sheet);
+    const thumb=sheet.cloneNode(true);
+    thumb.removeAttribute('id');
+    thumb.style.zoom=Math.min(1,(preview.clientWidth-24-10*across)/across/(width*96/25.4),300/(height*96/25.4));
+    for(const link of thumb.querySelectorAll('a[data-page]')){
+      link.onclick=e=>{
+        e.preventDefault();
+        const target=preview.children[Number(link.dataset.page)-1];
+        if(target)target.scrollIntoView({block:'nearest'});
+      };
+    }
+    preview.append(thumb);
+  }
+  if(cover){
+    const sheet=newPage();
+    sheet.classList.add('bookCover');
+    sheet.append(traceElement('div','ДОКУМЕНТАЦИЯ ПРОЕКТА','bookKicker'),
+      traceElement('div','','bookTitle'),traceElement('div','','bookDetails'),
+      traceElement('div','Диаграмм · '+pages.length+'     /     Страниц · '+total,'bookStats'));
+    fillCover(sheet);publish(sheet);
+  }
+  let first=Number(cover)+tocCount+1;
+  for(let i=0;i<tocCount;i++){
+    const sheet=newPage(),heading=traceElement('div','','bookHeading');
+    heading.append(traceElement('strong','Оглавление'),traceElement('span',header?page+' / '+total:''));
+    sheet.append(heading);
+    for(const [j,item] of pages.slice(i*perPage,(i+1)*perPage).entries()){
+      const link=traceElement('a','','bookEntry');
+      link.href='#bookPage'+first;
+      link.dataset.page=String(first);
+      const end=first+item.total-1;
+      link.append(traceElement('span',String(i*perPage+j+1).padStart(2,'0')),
+        traceElement('strong',item.name),traceElement('span',first===end?String(first):first+'–'+end));
+      sheet.append(link);
+      first=end+1;
+    }
+    publish(sheet);
+  }
   for(const {url,name,cols,rows,artW,artH,innerW,innerH} of pages){
     const offsetX=(innerW+(cols-1)*(innerW-overlap)-artW)/2;
     const offsetY=(innerH+(rows-1)*(innerH-overlap)-artH)/2;
     for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
-      const sheet=document.createElement('div');
-      sheet.className='diagramPage';
-      sheet.style.width=width+'mm';sheet.style.height=height+'mm';
-      page++;
+      const sheet=newPage();
       if(header){
         const title=document.createElement('div');
         title.className='pageHeading';
@@ -290,13 +357,10 @@ function preparePrint(images){
       img.src=url;img.alt='';
       Object.assign(img.style,{width:artW+'mm',height:artH+'mm',
         left:(offsetX-col*(innerW-overlap))+'mm',top:(offsetY-row*(innerH-overlap))+'mm'});
-      clip.append(img);sheet.append(clip);sheets.append(sheet);
-      const thumb=sheet.cloneNode(true);
-      thumb.style.zoom=Math.min(1,(preview.clientWidth-24-10*across)/across/(width*96/25.4),300/(height*96/25.4));
-      preview.append(thumb);
+      clip.append(img);sheet.append(clip);publish(sheet);
     }
   }
   document.head.append(style);document.body.append(sheets);
   return {sheets,description:$('paperSize').value+' · '+(wide?'альбомная':'книжная')+
-    ' · Страниц '+total+(images.length>1?' · Листов '+images.length:total>1?' ('+pages[0].cols+' × '+pages[0].rows+')':'')};
+    ' · Страниц '+total+(bundle?' · Листов '+images.length:total>1?' ('+pages[0].cols+' × '+pages[0].rows+')':'')};
 }

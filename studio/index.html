@@ -106,7 +106,17 @@
 </div>
 <section id="bundleOptions" hidden>
 <div class="trace-heading"><strong id="bundleCount"></strong><div><button id="bundleAll">Выбрать все</button> <button id="bundleNone">Снять все</button></div></div>
-<div id="bundleList"></div></section>
+<div id="bundleList"></div>
+<div class="bookSwitches">
+<label><input id="bookCover" type="checkbox"> Титульный лист</label>
+<label><input id="bookContents" type="checkbox"> Оглавление</label>
+</div>
+<div id="bookFields" hidden>
+<label>Название комплекта<input id="bookTitle" maxlength="96" placeholder="Например, Обработка заказа"></label>
+<label>Автор или команда<input id="bookAuthor" maxlength="70"></label>
+<label>Версия<input id="bookVersion" maxlength="24" placeholder="1.0"></label>
+<label>Дата<input id="bookDate" type="date"></label>
+</div></section>
 <div id="paperOptions" hidden>
 <label>Размещение<select id="paperScale"><option value="fit">Вписать на один лист</option><option value="100">100 %</option><option value="150">150 %</option><option value="200">200 %</option></select></label>
 <label><input id="paperHeader" type="checkbox" checked> Название и номера страниц</label>
