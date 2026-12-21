@@ -177,12 +177,25 @@ function createGraph(container,kind,documentData,onChange,onSelect,edgeKind,tool
       id:c.id,design:readDesign(c),type:c.notationType,label:c.value,constraints:c.constraints,meta:semanticValues(kind,c),code:c.code,child:c.child,x:c.geometry.x,y:c.geometry.y,w:c.geometry.width,h:c.geometry.height,color:graph.getCellStyle(c).fillColor
     })),edges:graph.getChildEdges(parent).map(c=>({id:c.id,design:readDesign(c),caption:edgeCaption(c.geometry),type:c.notationType,label:c.value,meta:semanticValues(kind,c),from:c.source.id,to:c.target.id,mapping:c.mapping,crowRanges:c.crowRanges,level:c.level,points:c.geometry.points?.map(({x,y})=>({x,y}))}))};
   }
-  function exportSVG(){
-    const bounds=graph.getGraphBounds(),s=graph.view.scale;
+  function exportSVG(only){
+    const s=graph.view.scale;
+    let bounds=only?null:graph.getGraphBounds();
+    if(only){
+      for(const cell of only){
+        const box=graph.view.getBoundingBox(graph.view.getState(cell),false);
+        if(box){if(bounds)bounds.add(box);else bounds=box}
+      }
+      if(!bounds)throw Error('Нет видимых элементов для экспорта.');
+    }
     const doc=mxUtils.createXmlDocument(),root=doc.createElementNS(mxConstants.NS_SVG,'svg');
     root.setAttribute('xmlns',mxConstants.NS_SVG);root.setAttribute('width',Math.ceil(bounds.width/s+32));root.setAttribute('height',Math.ceil(bounds.height/s+32));
     const canvas=new mxSvgCanvas2D(root);canvas.translate(16-bounds.x/s,16-bounds.y/s);canvas.scale(1/s);
-    new mxImageExport().drawState(graph.view.getState(graph.model.root),canvas);
+    const exporter=new mxImageExport();
+    if(only){
+      const draw=exporter.drawCellState.bind(exporter);
+      exporter.drawCellState=(state,ctx)=>{if(only.has(state.cell))draw(state,ctx)};
+    }
+    exporter.drawState(graph.view.getState(graph.model.root),canvas);
     return mxUtils.getXml(root);
   }
   let linkSource=null;
