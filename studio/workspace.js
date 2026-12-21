@@ -162,10 +162,16 @@ function setupWorkspace(){
   });
   $('findElement').oninput=refreshFinder;
   $('elementList').onchange=e=>revealElement(e.target.value);
-  $('grid').onchange=e=>diagram.graph.setGridEnabled(e.target.checked);
-  $('align').onclick=()=>{
-    const g=diagram.graph;g.alignCells($('alignment').value,g.getSelectionCells().filter(c=>c.vertex&&!pinned(c)));
-  };
+  for(const id of ['grid','showDots','guides','gridStep']){
+    $(id).onchange=()=>{
+      if(!diagram)return;
+      snapPrefs[id]=id==='gridStep'?Number($(id).value):$(id).checked;
+      try{localStorage.setItem(snapKey,JSON.stringify(snapPrefs))}catch{}
+      configurePaper(diagram.graph);
+    };
+  }
+  $('align').onclick=()=>modifySelection(false);
+  $('matchSize').onclick=()=>modifySelection(true);
   $('columnAdd').onclick=()=>editTable();
   $('columnRemove').onclick=()=>editTable(true);
   for(const [id,panel,other] of [['showLibrary','library-open','inspector-open'],['showInspector','inspector-open','library-open']]){
@@ -183,8 +189,92 @@ function refreshGeometryTools(){
   const area=$('layoutTools');
   area.hidden=!diagram;
   if(!diagram)return;
-  const count=diagram.graph.getSelectionCells().filter(c=>c.vertex).length;
-  $('align').disabled=count<2;$('grid').checked=diagram.graph.isGridEnabled();
+  const {reference,others,locked}=geometrySelection();
+  $('align').disabled=$('matchSize').disabled=!others.length||locked>1;
+  $('matchHint').textContent=locked>1?'Оставьте в выделении одну закреплённую фигуру.':
+    reference?'Образец · '+String(reference.value||reference.id).split('\n')[0]:'Сначала выберите образец.';
+}
+function geometrySelection(){
+  const nodes=diagram.graph.getSelectionCells().filter(c=>c.vertex);
+  const fixed=nodes.filter(pinned);
+  const reference=fixed[0]||nodes[0];
+  return {reference,others:nodes.filter(c=>c!==reference&&!pinned(c)),locked:fixed.length};
+}
+function modifySelection(resize){
+  const {reference,others,locked}=geometrySelection();
+  if(!others.length||locked>1)return;
+  const graph=diagram.graph,ref=reference.geometry;
+  if(!resize&&!locked){
+    graph.alignCells($('alignment').value,[reference,...others]);
+    return;
+  }
+  const mode=$('matchAxis').value,align=$('alignment').value;
+  const vertical=['top','middle','bottom'].includes(align);
+  const axis=vertical?'y':'x',dim=vertical?'height':'width';
+  const factor={top:0,left:0,middle:.5,center:.5,right:1,bottom:1}[align];
+  editDesign(()=>{
+    for(const c of others){
+      const g=c.geometry.clone();
+      if(resize){
+        if(mode!=='height')g.width=ref.width;
+        if(mode!=='width')g.height=ref.height;
+      }else g[axis]=ref[axis]+factor*(ref[dim]-g[dim]);
+      graph.model.setGeometry(c,g);
+    }
+  });
+  displayDesign(designSelection()[0]);
+}
+const snapKey='mwb.snap.v1';
+const snapPrefs={grid:true,showDots:true,guides:true,gridStep:10};
+try{
+  const saved=JSON.parse(localStorage.getItem(snapKey));
+  for(const id of ['grid','showDots','guides'])if(typeof saved?.[id]==='boolean')snapPrefs[id]=saved[id];
+  if([5,10,20,40].includes(saved?.gridStep))snapPrefs.gridStep=saved.gridStep;
+}catch{}
+function paintPaper(graph){
+  const {scale,translate}=graph.view;
+  const canvas=graph.container;
+  let step=graph.gridSize*scale;
+  if(!canvas||!Number.isFinite(step)||step<=0)return;
+  // At low zoom, draw only major grid points.
+  while(step<4)step*=2;
+  canvas.style.setProperty('--pitch',step+'px');
+  canvas.style.setProperty('--origin',(translate.x*scale-step/2)+'px '+(translate.y*scale-step/2)+'px');
+  canvas.style.setProperty('--dots',snapPrefs.showDots?'radial-gradient(#cbd9d5 .8px,transparent 1px)':'none');
+}
+function configurePaper(graph){
+  graph.gridSize=snapPrefs.gridStep;
+  graph.setGridEnabled(snapPrefs.grid);
+  graph.graphHandler.guidesEnabled=snapPrefs.guides;
+  paintPaper(graph);
+}
+function installSnapping(graph){
+  for(const id of ['grid','guides','showDots'])$(id).checked=snapPrefs[id];
+  $('gridStep').value=snapPrefs.gridStep;
+  graph.container.classList.add('graphPaper');
+  configurePaper(graph);
+  for(const event of [mxEvent.SCALE,mxEvent.TRANSLATE,mxEvent.SCALE_AND_TRANSLATE])
+    graph.view.addListener(event,()=>paintPaper(graph));
+  // Snap the destination, including when a previous manual move started off-grid.
+  const snapDelta=graph.snapDelta;
+  graph.snapDelta=function(delta,bounds,ignoreGrid,skipX,skipY){
+    if(ignoreGrid||!this.gridEnabled)return snapDelta.call(this,delta,bounds,ignoreGrid,skipX,skipY);
+    const {scale,translate}=this.view;
+    for(const axis of ['x','y']){
+      if((axis==='x'?skipX:skipY)||Math.abs(delta[axis])<.5)continue;
+      const target=(bounds[axis]+delta[axis])/scale-translate[axis];
+      delta[axis]=(this.snap(target)+translate[axis])*scale-bounds[axis];
+    }
+    return delta;
+  };
+  const handler=graph.graphHandler;
+  const use=handler.useGuidesForEvent;
+  handler.useGuidesForEvent=function(me){
+    if(me.getEvent().altKey||!use.call(this,me))return false;
+    this.guide.getGuideTolerance=()=>6/graph.view.scale;
+    this.guide.getGuideColor=()=>'#007f75';
+    return true;
+  };
 }
 function relatedItems(cell){
   const area=$('neighbors');area.replaceChildren();area.hidden=true;

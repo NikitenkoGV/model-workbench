@@ -134,6 +134,7 @@ function designSelection(){
 }
 const weights=['fontBold','fontItalic','fontUnder'];
 function displayDesign(cell){
+  if(diagram)refreshGeometryTools();
   const c=cell?.labelTarget||cell;
   $('designPanel').hidden=!c;
   if(!c)return;

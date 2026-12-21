@@ -137,6 +137,7 @@ async function mount(target,nextPath=[]){
   ++session;clearTimeout(pending);modeler?.destroy();diagram?.graph.destroy();
   modeler=null;diagram=null;current=target;pathIds=nextPath;connectMode=false;
   if(!documents.some(d=>d.id===target.id))documents.push(target);
+  $('canvas').classList.remove('graphPaper');
   $('canvas').replaceChildren();$('connect').classList.remove('active');
   $('findElement').value='';
   $('title').value=target.name;$('notation').value=target.kind;$('kind').textContent=modeName(target.kind);

@@ -178,3 +178,7 @@ dialog h2{margin:0}.trace-hint,#traceSummary,.trace-note{color:#52675f}.trace-co
 #layoutDialog p{color:#51655f}
 #layoutOpen{color:#096656;background:#edf8f3}
 .bar>div{flex-wrap:wrap}
+
+#canvas.graphPaper{background-image:var(--dots);background-size:var(--pitch) var(--pitch);background-position:var(--origin);background-attachment:local}
+#layoutTools p{font-size:12px;line-height:1.45;color:#49635e;overflow-wrap:anywhere}
+#layoutTools input[type=checkbox]{accent-color:var(--green)}
