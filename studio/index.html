@@ -18,7 +18,7 @@
 <button id="matchSize" disabled>Уравнять размеры</button><p id="matchHint">Сначала выберите образец.</p></details><hr></section>
 <section id="bpmnHelp"><h2>Редактор BPMN</h2><p>Перетащите фигуру с палитры на холст. Выберите фигуру, чтобы добавить следующий шаг или изменить её тип через меню с ключом.</p><p>Чтобы добавить дорожку, выделите пул и нажмите на значок разделения в его меню.</p></section>
 <hr><a href="workbench.html">Прежний редактор требований →</a></aside>
-<section class="workspace"><div class="bar"><strong id="kind"></strong><button hidden id="up">↑ Родительская диаграмма</button><div><button id="undo" aria-label="Отменить">↶</button><button id="redo" aria-label="Повторить">↷</button><button id="less" aria-label="Уменьшить">−</button><button id="more" aria-label="Увеличить">+</button><output id="zoomLevel" aria-label="Масштаб">100%</output><button id="fit">Вписать</button><button id="layoutOpen">Расстановка</button><button hidden id="dictionary">Словарь JSON</button><button hidden id="sqlOpen">Экспорт SQL</button><button id="svg" title="Быстро скачать весь лист">Экспорт SVG</button><button id="imageOpen">PNG / SVG</button></div></div><div id="paperArea"><div id="canvas"></div>
+<section class="workspace"><div class="bar"><strong id="kind"></strong><button hidden id="up">↑ Родительская диаграмма</button><div><button id="undo" aria-label="Отменить">↶</button><button id="redo" aria-label="Повторить">↷</button><button id="less" aria-label="Уменьшить">−</button><button id="more" aria-label="Увеличить">+</button><output id="zoomLevel" aria-label="Масштаб">100%</output><button id="fit">Вписать</button><button id="layoutOpen">Расстановка</button><button hidden id="dictionary">Словарь JSON</button><button hidden id="sqlOpen">Экспорт SQL</button><button id="svg" title="Быстро скачать весь лист">Экспорт SVG</button><button id="imageOpen">PNG / SVG / PDF</button></div></div><div id="paperArea"><div id="canvas"></div>
 <div id="overview" hidden>
 <svg id="mapView" viewBox="0 0 220 130" tabindex="0" role="group" aria-label="Мини-карта. Щёлкните для перехода или перемещайтесь стрелками. Home — вписать, Escape — закрыть.">
 <g id="mapObjects"></g><rect id="mapFrame" rx="2"/></svg>
@@ -95,12 +95,20 @@
 <input type="file" id="sqlFile" accept=".sql" hidden>
 </dialog>
 <dialog id="imageDialog" aria-labelledby="imageTitle">
-<div class="trace-heading"><h2 id="imageTitle">Экспорт изображения</h2><button id="imageClose">Закрыть</button></div>
+<div class="trace-heading"><h2 id="imageTitle">Экспорт и печать</h2><button id="imageClose">Закрыть</button></div>
 <div class="imageSettings">
 <label>Область<select id="imageScope"><option value="all">Весь лист</option><option value="part">Выделение</option></select></label>
-<label>Формат<select id="imageFormat"><option>PNG</option><option>SVG</option></select></label>
-<label>Фон<select id="imageBg"><option value="white">Белый</option><option value="none">Прозрачный</option></select></label>
-<label>Масштаб PNG<select id="imageScale"><option value="1">1×</option><option value="2" selected>2×</option><option value="3">3×</option><option value="4">4×</option></select></label>
+<label>Формат<select id="imageFormat"><option>PNG</option><option>SVG</option><option value="PDF">Печать / PDF</option></select></label>
+<label class="rasterChoice">Фон<select id="imageBg"><option value="white">Белый</option><option value="none">Прозрачный</option></select></label>
+<label class="rasterChoice">Масштаб PNG<select id="imageScale"><option value="1">1×</option><option value="2" selected>2×</option><option value="3">3×</option><option value="4">4×</option></select></label>
+<label class="paperChoice" hidden>Бумага<select id="paperSize"><option>A4</option><option>A3</option></select></label>
+<label class="paperChoice" hidden>Ориентация<select id="paperDirection"><option value="auto">Авто</option><option value="wide">Альбомная</option><option value="tall">Книжная</option></select></label>
+</div>
+<div id="paperOptions" hidden>
+<label>Размещение<select id="paperScale"><option value="fit">Вписать на один лист</option><option value="100">100 %</option><option value="150">150 %</option><option value="200">200 %</option></select></label>
+<label><input id="paperHeader" type="checkbox" checked> Название и номера страниц</label>
+<p class="trace-note">Для PDF выберите «Сохранить как PDF» в окне печати. Оставьте масштаб 100 % и отключите колонтитулы браузера. Соседние листы перекрываются на 5 мм.</p>
+<div id="paperPreview" aria-label="Предпросмотр страниц"></div>
 </div>
 <label id="imageLinkRow"><input type="checkbox" id="imageLinks" checked> Включить связи между выделенными фигурами</label>
 <div id="imageStage"><img id="imagePreview" alt="Предпросмотр изображения"></div>

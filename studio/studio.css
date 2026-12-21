@@ -229,3 +229,19 @@ dialog h2{margin:0}.trace-hint,#traceSummary,.trace-note{color:#52675f}.trace-co
 #imagePreview{width:100%;height:100%;object-fit:contain;min-height:0;min-width:0}
 #imageInfo,#imageLinkRow{font-size:13px;color:#425f57}
 @media(max-width:600px){.imageSettings{grid-template-columns:1fr 1fr}#imageStage{height:28vh}}
+
+#paperOptions>label{display:inline-flex;align-items:center;gap:6px;margin:3px 12px 3px 0;font-size:13px}
+#paperOptions p{font-size:12px;margin:6px 0}
+#paperPreview{display:grid;gap:8px;justify-items:center;max-height:37vh;overflow:auto;background:#e6eeeb;padding:10px;border-radius:8px;margin:8px 0}
+.diagramPage{padding:10mm;overflow:hidden;background:white;box-sizing:border-box;break-inside:avoid}
+.pageHeading{height:8mm;margin-bottom:2mm;display:flex;align-items:center;justify-content:space-between;gap:5mm;border-bottom:.25mm solid #96b1a9;font:10pt Arial;color:#173336;white-space:nowrap}
+.pageHeading strong{overflow:hidden;text-overflow:ellipsis}
+.pageClip{position:relative;overflow:hidden}
+.pageClip img{position:absolute;max-width:none;max-height:none}
+#printSheets{display:none}
+@media print{
+  body:has(>#printSheets){display:block;height:auto;overflow:visible;margin:0}
+  body:has(>#printSheets)>:not(#printSheets),#imageDialog::backdrop{display:none!important}
+  #printSheets{display:block;print-color-adjust:exact}
+  #printSheets .diagramPage:not(:last-child){break-after:page}
+}
