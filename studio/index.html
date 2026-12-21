@@ -97,13 +97,16 @@
 <dialog id="imageDialog" aria-labelledby="imageTitle">
 <div class="trace-heading"><h2 id="imageTitle">Экспорт и печать</h2><button id="imageClose">Закрыть</button></div>
 <div class="imageSettings">
-<label>Область<select id="imageScope"><option value="all">Весь лист</option><option value="part">Выделение</option></select></label>
+<label>Область<select id="imageScope"><option value="all">Весь лист</option><option value="part">Выделение</option><option value="bundle">Комплект PDF</option></select></label>
 <label>Формат<select id="imageFormat"><option>PNG</option><option>SVG</option><option value="PDF">Печать / PDF</option></select></label>
 <label class="rasterChoice">Фон<select id="imageBg"><option value="white">Белый</option><option value="none">Прозрачный</option></select></label>
 <label class="rasterChoice">Масштаб PNG<select id="imageScale"><option value="1">1×</option><option value="2" selected>2×</option><option value="3">3×</option><option value="4">4×</option></select></label>
 <label class="paperChoice" hidden>Бумага<select id="paperSize"><option>A4</option><option>A3</option></select></label>
 <label class="paperChoice" hidden>Ориентация<select id="paperDirection"><option value="auto">Авто</option><option value="wide">Альбомная</option><option value="tall">Книжная</option></select></label>
 </div>
+<section id="bundleOptions" hidden>
+<div class="trace-heading"><strong id="bundleCount"></strong><div><button id="bundleAll">Выбрать все</button> <button id="bundleNone">Снять все</button></div></div>
+<div id="bundleList"></div></section>
 <div id="paperOptions" hidden>
 <label>Размещение<select id="paperScale"><option value="fit">Вписать на один лист</option><option value="100">100 %</option><option value="150">150 %</option><option value="200">200 %</option></select></label>
 <label><input id="paperHeader" type="checkbox" checked> Название и номера страниц</label>

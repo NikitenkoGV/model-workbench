@@ -71,7 +71,7 @@ function createGraph(container,kind,documentData,onChange,onSelect,edgeKind,tool
     return {...style,exitY:Math.min(.97,(y-a.y)/a.height),entryY:Math.min(.97,(y-b.y)/b.height)};
   };
   installGraphDesign(graph);
-  installSnapping(graph);
+  if(container===$('canvas'))installSnapping(graph);
   const originalLabel=graph.convertValueToString.bind(graph);
   graph.convertValueToString=c=>{
     const meta=semanticValues(kind,c);

@@ -33,13 +33,101 @@ function cropProcess(root,cells){
   root.setAttribute('width',w);root.setAttribute('height',h);
 }
 
+// Each entry represents one sheet. IDEF0 child sheets can be printed independently.
+function projectSheets(){
+  const entries=[];
+  function append(doc,data,name,path){
+    entries.push({name,data,kind:doc.kind,checked:doc===current&&JSON.stringify(path)===JSON.stringify(pathIds)});
+    for(const n of data?.nodes||[]){
+      if(n.child)append(doc,n.child,name+' / '+[n.code,n.label.split('\n')[0]].filter(Boolean).join(' · '),[...path,n.id]);
+    }
+  }
+  for(const d of documents)append(d,d.data,d.name,[]);
+  return entries;
+}
+
+async function sheetImage(entry){
+  // Use a separate renderer so selection, history and the live view remain intact.
+  const host=document.createElement('div');
+  host.style.cssText='position:fixed;left:-5000px;top:0;width:1500px;height:1100px;overflow:hidden;pointer-events:none;opacity:0';
+  document.body.append(host);
+  let editor;
+  try{
+    let svg;
+    if(entry.kind==='bpmn'){
+      editor=new BpmnJS({container:host,moddleExtensions:{mw:designExtension},additionalModules:[{translate:['value',translate]}]});
+      await editor.importXML(entry.data);
+      installBpmnDesign(editor);
+      svg=(await editor.saveSVG()).svg;
+    }else{
+      const noop=()=>{};
+      const view=createGraph(host,entry.kind,structuredClone(entry.data),noop,noop,noop,noop);
+      editor=view.graph;
+      svg=view.exportSVG();
+    }
+    const root=new DOMParser().parseFromString(svg,'image/svg+xml').documentElement;
+    const w=parseFloat(root.getAttribute('width')),h=parseFloat(root.getAttribute('height'));
+    if(root.localName!=='svg'||!(w>0&&h>0))throw Error('Не удалось получить изображение');
+    root.querySelectorAll('.djs-hit,.djs-outline,.djs-resizer').forEach(n=>n.remove());
+    const raw=new XMLSerializer().serializeToString(root);
+    return {name:entry.name,w,h,raw};
+  }catch(e){throw Error(entry.name+' — '+e.message)}
+  finally{editor?.destroy();host.remove()}
+}
+
 function setupImageExport(){
   const dialog=$('imageDialog'),preview=$('imagePreview'),save=$('imageSave'),info=$('imageInfo');
   let selected,processSvg,url,version=0,output;
+  let entries=[];
+  const urls=[];
+  function objectURL(raw){
+    const src=URL.createObjectURL(new Blob([raw],{type:'image/svg+xml'}));
+    urls.push(src);
+    return src;
+  }
+  function showList(){
+    const list=$('bundleList');
+    list.replaceChildren();
+    entries.forEach((entry,index)=>{
+      const row=document.createElement('div'),label=document.createElement('label');
+      const check=document.createElement('input');
+      check.type='checkbox';check.checked=entry.checked;
+      row.classList.toggle('included',entry.checked);
+      check.onchange=()=>{
+        entry.checked=check.checked;row.classList.toggle('included',entry.checked);render();
+      };
+      label.append(check,entry.name);
+      row.append(label);
+      for(const delta of [-1,1]){
+        const next=index+delta;
+        const button=traceButton(delta===1?'↓':'↑',()=>{
+          [entries[index],entries[next]]=[entries[next],entries[index]];
+          showList();
+          list.children[next].querySelector('input').focus();
+          render();
+        });
+        button.disabled=!entries[next];
+        button.setAttribute('aria-label',(delta===1?'Ниже · ':'Выше · ')+entry.name);
+        row.append(button);
+      }
+      list.append(row);
+    });
+  }
+  for(const id of ['bundleNone','bundleAll'])$(id).onclick=()=>{
+    for(const e of entries)e.checked=id==='bundleAll';
+    showList();render();
+  };
+  async function ready(layout,token){
+    await Promise.all([...layout.sheets.querySelectorAll('img')].map(img=>img.decode()));
+    if(token!==version)return;
+    output={print:true};
+    info.textContent=layout.description;
+    save.textContent='Печать / PDF';save.disabled=false;
+  }
   function clear(){
     $('paperPreview').replaceChildren();
     $('printSheets')?.remove();$('printStyle')?.remove();
-    if(url)URL.revokeObjectURL(url);
+    for(const src of urls.splice(0))URL.revokeObjectURL(src);
     url=null;output=null;save.disabled=true;preview.removeAttribute('src');preview.hidden=true;
   }
   async function render(){
@@ -55,6 +143,25 @@ function setupImageExport(){
       const scale=png?Number($('imageScale').value):1;
       $('imageScale').disabled=!png;
       $('imageLinkRow').hidden=!partial;
+      const bundle=$('imageScope').value==='bundle';
+      $('bundleOptions').hidden=!bundle;
+      if(bundle){
+        if(!entries.length){entries=projectSheets();showList()}
+        const picks=entries.filter(e=>e.checked);
+        $('bundleCount').textContent='Листов · '+picks.length+' из '+entries.length;
+        if(!picks.length)throw Error('Выберите хотя бы один лист.');
+        if(picks.length>36)throw Error('Выберите не более 36 листов за одну печать.');
+        const images=[];
+        for(const entry of picks){
+          info.textContent='Подготовка листа '+(images.length+1)+' из '+picks.length;
+          entry.image??=sheetImage(entry);
+          const {raw,...data}=await entry.image;
+          if(token!==version)return;
+          images.push({...data,url:objectURL(raw)});
+        }
+        await ready(preparePrint(images),token);
+        return;
+      }
       const cells=partial?exportCells(selected,$('imageLinks').checked):null;
       const svg=modeler?processSvg:diagram.exportSVG(cells);
       const root=new DOMParser().parseFromString(svg,'image/svg+xml').documentElement;
@@ -73,19 +180,14 @@ function setupImageExport(){
       }
       const width=Math.ceil(w*scale),height=Math.ceil(h*scale);
       const raw=new XMLSerializer().serializeToString(root);
-      url=URL.createObjectURL(new Blob([raw],{type:'image/svg+xml'}));
+      url=objectURL(raw);
       preview.src=url;
       info.textContent='Подготовка предпросмотра…';
       await preview.decode();
       if(token!==version)return;
       if(print){
         const name=current.name+(partial?' — фрагмент':'');
-        const layout=preparePrint(url,w,h,name);
-        await Promise.all([...layout.sheets.querySelectorAll('img')].map(img=>img.decode()));
-        if(token!==version)return;
-        output={print:true};
-        info.textContent=layout.description;
-        save.textContent='Печать / PDF';save.disabled=false;
+        await ready(preparePrint([{url,w,h,name}]),token);
         return;
       }
       preview.hidden=false;
@@ -105,9 +207,17 @@ function setupImageExport(){
     $('imageLinks').checked=true;
     dialog.showModal();render();
   });
-  for(const id of ['imageScope','imageLinks','imageBg','imageScale','imageFormat','paperSize','paperDirection','paperScale','paperHeader'])$(id).onchange=render;
+  for(const id of ['imageLinks','imageBg','imageScale','paperSize','paperDirection','paperScale','paperHeader'])$(id).onchange=render;
+  $('imageScope').onchange=()=>{
+    if($('imageScope').value==='bundle')$('imageFormat').value='PDF';
+    render();
+  };
+  $('imageFormat').onchange=()=>{
+    if($('imageFormat').value!=='PDF'&&$('imageScope').value==='bundle')$('imageScope').value='all';
+    render();
+  };
   $('imageClose').onclick=()=>dialog.close();
-  dialog.onclose=()=>{version++;clear();selected=processSvg=null};
+  dialog.onclose=()=>{version++;clear();entries=[];$('bundleList').replaceChildren();selected=processSvg=null};
   save.onclick=async()=>{
     if(!output)return;
     if(output.print){window.print();return}
@@ -127,56 +237,66 @@ function setupImageExport(){
 }
 
 // Tile the same SVG on every page, keeping the drawing in physical units.
-function preparePrint(url,w,h,name){
+function preparePrint(images){
   const [short,long]=$('paperSize').value==='A3'?[297,420]:[210,297];
   const header=$('paperHeader').checked,mode=$('paperScale').value,overlap=5;
-  function plan(wide){
+  function plan(wide,{url,w,h,name}){
     const width=wide?long:short,height=wide?short:long;
     const innerW=width-20,innerH=height-20-(header?10:0);
     const scale=mode==='fit'?Math.min(innerW/w,innerH/h):Number(mode)/100*25.4/96;
     const artW=w*scale,artH=h*scale;
     const count=(length,room)=>Math.max(1,Math.ceil((length-overlap)/(room-overlap)-1e-8));
     const cols=mode==='fit'?1:count(artW,innerW),rows=mode==='fit'?1:count(artH,innerH);
-    return {wide,width,height,innerW,innerH,scale,artW,artH,cols,rows,total:cols*rows};
+    return {url,name,wide,width,height,innerW,innerH,scale,artW,artH,cols,rows,total:cols*rows};
   }
   const direction=$('paperDirection').value;
-  const plans=direction==='auto'?[plan(w>=h),plan(w<h)]:[plan(direction==='wide')];
-  const best=plans.sort((a,b)=>a.total-b.total||b.scale-a.scale)[0];
-  const {width,height,innerW,innerH,artW,artH,cols,rows,total,wide}=best;
+  function book(wide){
+    const pages=images.map(image=>plan(wide,image));
+    const total=pages.reduce((n,p)=>n+p.total,0);
+    const score=pages.reduce((n,p)=>n+p.scale,0);
+    return {pages,total,score};
+  }
+  const plans=direction==='auto'?[book(true),book(false)]:[book(direction==='wide')];
+  const {pages,total}=plans.sort((a,b)=>a.total-b.total||b.score-a.score)[0];
+  const {width,height,wide}=pages[0];
   if(total>36)throw Error('Получается больше 36 страниц. Уменьшите масштаб, выберите A3 или выделите фрагмент.');
   const style=document.createElement('style');
   style.id='printStyle';
   style.textContent='@page {size:'+width+'mm '+height+'mm;margin:0}';
   const sheets=document.createElement('div'),preview=$('paperPreview');
   sheets.id='printSheets';
-  const across=Math.min(cols,preview.clientWidth<400?2:3);
-  preview.style.gridTemplateColumns='repeat('+cols+',max-content)';
-  preview.style.justifyContent=cols>across?'start':'center';
-  const offsetX=(innerW+(cols-1)*(innerW-overlap)-artW)/2;
-  const offsetY=(innerH+(rows-1)*(innerH-overlap)-artH)/2;
-  for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
-    const sheet=document.createElement('div');
-    sheet.className='diagramPage';
-    sheet.style.width=width+'mm';sheet.style.height=height+'mm';
-    const page=row*cols+col+1;
-    if(header){
-      const title=document.createElement('div');
-      title.className='pageHeading';
-      title.append(traceElement('strong',name),traceElement('span',page+' / '+total));
-      sheet.append(title);
+  const columns=images.length===1?pages[0].cols:1;
+  const across=Math.min(columns,preview.clientWidth<400?2:3);
+  preview.style.gridTemplateColumns='repeat('+columns+',max-content)';
+  preview.style.justifyContent=columns>across?'start':'center';
+  let page=0;
+  for(const {url,name,cols,rows,artW,artH,innerW,innerH} of pages){
+    const offsetX=(innerW+(cols-1)*(innerW-overlap)-artW)/2;
+    const offsetY=(innerH+(rows-1)*(innerH-overlap)-artH)/2;
+    for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
+      const sheet=document.createElement('div');
+      sheet.className='diagramPage';
+      sheet.style.width=width+'mm';sheet.style.height=height+'mm';
+      page++;
+      if(header){
+        const title=document.createElement('div');
+        title.className='pageHeading';
+        title.append(traceElement('strong',name),traceElement('span',page+' / '+total));
+        sheet.append(title);
+      }
+      const clip=document.createElement('div'),img=new Image();
+      clip.className='pageClip';
+      clip.style.width=innerW+'mm';clip.style.height=innerH+'mm';
+      img.src=url;img.alt='';
+      Object.assign(img.style,{width:artW+'mm',height:artH+'mm',
+        left:(offsetX-col*(innerW-overlap))+'mm',top:(offsetY-row*(innerH-overlap))+'mm'});
+      clip.append(img);sheet.append(clip);sheets.append(sheet);
+      const thumb=sheet.cloneNode(true);
+      thumb.style.zoom=Math.min(1,(preview.clientWidth-24-10*across)/across/(width*96/25.4),300/(height*96/25.4));
+      preview.append(thumb);
     }
-    const clip=document.createElement('div'),img=new Image();
-    clip.className='pageClip';
-    clip.style.width=innerW+'mm';clip.style.height=innerH+'mm';
-    img.src=url;img.alt='';
-    Object.assign(img.style,{width:artW+'mm',height:artH+'mm',
-      left:(offsetX-col*(innerW-overlap))+'mm',top:(offsetY-row*(innerH-overlap))+'mm'});
-    clip.append(img);sheet.append(clip);sheets.append(sheet);
-    const thumb=sheet.cloneNode(true);
-    thumb.style.zoom=Math.min(1,(preview.clientWidth-24-10*across)/across/(width*96/25.4),300/(height*96/25.4));
-    preview.append(thumb);
   }
   document.head.append(style);document.body.append(sheets);
   return {sheets,description:$('paperSize').value+' · '+(wide?'альбомная':'книжная')+
-    ' · Страниц '+total+(total>1?' ('+cols+' × '+rows+')':'')};
+    ' · Страниц '+total+(images.length>1?' · Листов '+images.length:total>1?' ('+pages[0].cols+' × '+pages[0].rows+')':'')};
 }

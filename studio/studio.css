@@ -245,3 +245,12 @@ dialog h2{margin:0}.trace-hint,#traceSummary,.trace-note{color:#52675f}.trace-co
   #printSheets{display:block;print-color-adjust:exact}
   #printSheets .diagramPage:not(:last-child){break-after:page}
 }
+
+#bundleOptions{padding:9px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px}
+#bundleOptions button{font-size:12px;padding:4px 8px}
+#bundleList{max-height:19vh;overflow:auto;margin-top:6px}
+#bundleList>div{display:flex;align-items:center;gap:4px;padding:3px 4px;border-top:1px solid #e6eeeb}
+#bundleList label{display:flex;align-items:center;gap:6px;flex:1;min-width:0;font-size:13px;overflow-wrap:anywhere;cursor:pointer}
+#bundleList input{accent-color:var(--green)}
+#bundleList .included{background:#edf8f3}
+#bundleOptions:not([hidden])+#paperOptions #paperPreview{max-height:24vh}
